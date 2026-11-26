@@ -5,6 +5,7 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [71](#parte-71) | Parte 71 — MMRDS-XT, alocação qchaware, QCh lastfit/randomfit e registro do visualizador em gzip (launcher 1.25.0) |
 | [70](#parte-70) | Parte 70 — launcher 1.24.1: topologia POTI (Teresina) nas topologias prontas |
 | [69](#parte-69) | Parte 69 — launcher 1.24.0: visualizador (cliques, navegação por tipo, legenda dos núcleos, SKR e página própria) |
 | [68](#parte-68) | Parte 68 — launcher 1.23.1: visualizador abre registros grandes |
@@ -52,6 +53,58 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [23](#parte-23) | Addon QKD — Parte 23: cenário de estudo da qualificação |
 | [21–22](#parte-21-22) | Entrega QKD - Partes 21 e 22 (+ interface) |
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
+
+---
+
+<a id="parte-71"></a>
+## Parte 71 — MMRDS-XT, alocação qchaware, QCh lastfit/randomfit e registro do visualizador em gzip (launcher 1.25.0)
+
+**MMRDS-XT no roteamento.** O MMRDS-XT do artigo (Mori et al., WGRS/SBRC 2025, `docs/artigos/SBRC_2025___Uriel.pdf`)
+é a classe `MMRDS_v2`, que já estava no código mas não era registrada (na versão antiga `SNetS_SDM_ML` ela aparece
+como `mmrdsv2`). O custo de um enlace no grafo auxiliar é `max(1, floor(km / DIV))` (Algoritmo 1 do artigo); todas as
+rotas de custo mínimo são candidatas e a escolha balanceia o uso dos enlaces como no MMRDS. Agora os nomes `mmrdsv2`
+e `mmrdsxt` (mesma classe) estão em `GPRMCSA.java` e aparecem no launcher. O DIV vem de `others` → `variables` →
+`divider` (padrão 1). DIV grande dá o MMRDS (saltos); DIV pequeno se aproxima do `djk` (km).
+
+DIVs elegíveis (Algoritmo 2: valores em que a solução muda), entre os valores testados e comparando o
+`routesByPar.txt`: Metropolitana (1): 1, 17, 25 e 30 (30 = MMRDS); POTI sem derivações: 0,1, 0,2, 0,25, 0,5, 0,75,
+1, 1,5, 2, 2,5, 3, 4, 5, 6 e 7 (7 = MMRDS).
+
+**Alocação `qchaware`** (`coreAndSpectrumAssignment`, addon QKD, `QChAware.java`). Evita os bloqueios por proteção
+dos QChs ativos: o crosstalk só chega a um QCh pelos núcleos vizinhos do núcleo QKD e só nos slots sobrepostos. Modo
+padrão (`others.variables.qchAwareMode = rr`): rodízio do qABNE em todos os núcleos clássicos; núcleo não vizinho
+usa a regra do ABNE; núcleo vizinho usa uma faixa que não se sobrepõe aos slots dos QChs da rota (união dos enlaces),
+procurada a partir do lado oposto ao dos QChs (QCh first fit → do fim; last fit → do início; núcleo central → do meio
+para o lado oposto). Sem faixa no núcleo da vez, tenta os não vizinhos, depois os vizinhos longe dos QChs e só no fim
+uma faixa sobreposta. `rr1` = só o núcleo da vez; `groups` = não vizinhos primeiro, depois central e vizinhos (a
+proposta original; no teste concentrou a carga em 3 núcleos e aumentou o XT entre clássicos, por isso não é o padrão).
+
+**Política do QCh** `qchSlotPolicy`: novas opções `lastfit` (maior slot primeiro) e `randomfit` (faixa livre
+sorteada; nos modos span/link uma lane livre sorteada; no modo route as faixas candidatas embaralhadas). O sorteio usa
+a semente da proteção (`qkdProtectionRandomSeed`), então a execução é reprodutível.
+
+Teste (Metropolitana (1), 7 núcleos, QKD no núcleo 1, modo link, 50 % protegidas, 6000 requisições, 3 cargas × 2
+replicações), bloqueio nas cargas 0/1/2: qabne + QCh firstfit 0,18/0,59/1,56 %; **qchaware 0,06/0,11/0,70 %**
+(sem bloqueio por proteção); qabne + QCh randomfit 3,06/5,12/6,59 %; qchaware + randomfit 0,49/0,74/1,60 %;
+qabne + QCh lastfit 37,6/36,2/38,6 % (o QCh no fim colide com o last fit dos núcleos pares vizinhos 2 e 6).
+Com 3 núcleos o PICh em first fit cai sobre o QCh (≈50 % de bloqueio "QKD PICh"); com `pichSlotPolicy = lastfit`
+volta a ≈10–13 %.
+
+**Registro do visualizador em gzip.** O simulador grava `<caso>_lp<L>_rep<R>.json.gz` (≈13× menor: 3,8 MB → 0,28 MB
+no teste) e apaga o `.json` antigo do mesmo caso/carga/replicação. O launcher 1.25.0 lista `.json` e `.json.gz` e
+envia o `.gz` com `Content-Encoding: gzip` (o navegador descompacta). As sondas internas (`TraceProbe.ON`) voltam a
+ficar desligadas quando nenhuma janela de registro está aberta. Tempo medido com o registro ligado: +0 a 8 % (ruído
+da máquina), ou seja, o custo maior era o tamanho do arquivo, não a CPU.
+
+Algoritmos já existentes: resultados iguais aos da Parte 70 (qabne, djk; só a energia consumida varia no 16º dígito).
+
+**Arquivos:** `src/main/java/gprmcsa/GPRMCSA.java`, `src/main/java/qkd/algorithms/QKDAlgorithmFactory.java`,
+`src/main/java/qkd/algorithms/coreSpectrumAssignment/QChAware.java` (novo),
+`src/main/java/qkd/capacity/QKDSharedResourceManager.java`, `src/main/java/qkd/network/QKDMesh.java`,
+`src/main/java/qkd/network/QKDNetworkParameters.java`, `src/main/java/simulator/SimulationTracer.java`,
+`src/main/java/simulator/TraceProbe.java`, `launcher/src/launcher/LauncherServer.java`,
+`launcher/src/launcher/Workspace.java`, `launcher/web/js/{qkdcase,schema,sweep,validate,viz}.js`,
+`launcher/snets-launcher.jar` e `simulations/SNetS-SDM-QKD.jar`.
 
 ---
 

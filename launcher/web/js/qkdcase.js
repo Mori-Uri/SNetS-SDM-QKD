@@ -162,7 +162,7 @@
     App.setValue('network', ['qkd', 'enabled'], false);
     const sim = st().model.simulation;
     let note = '';
-    if (isPlainObject(sim) && ['qabne', 'qfirstfit'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
+    if (isPlainObject(sim) && ['qabne', 'qfirstfit', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
       let prev = null;
       try { prev = localStorage.getItem(csaKey()); } catch (e) { /* ignore */ }
       const target = prev || 'csbasdm';
@@ -218,9 +218,9 @@
         if (sim.qkdProtectedRequestProbability === undefined) sim.qkdProtectedRequestProbability = 0.0;
         if (sim.qkdExactRequestCount === undefined) sim.qkdExactRequestCount = true;
         if (sim.qkdWarmupFraction === undefined) sim.qkdWarmupFraction = 0.1;
-        if (!['qabne', 'qfirstfit'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
+        if (!['qabne', 'qfirstfit', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
           try { localStorage.setItem(csaKey(), String(sim.coreAndSpectrumAssignment || '')); } catch (e) { /* ignore */ }
-          App.toast('coreAndSpectrumAssignment "' + sim.coreAndSpectrumAssignment + '" trocado por "qabne" (o modo QKD exige um algoritmo do addon: qabne ou qfirstfit).', 'warn', 8000);
+          App.toast('coreAndSpectrumAssignment "' + sim.coreAndSpectrumAssignment + '" trocado por "qabne" (o modo QKD exige um algoritmo do addon: qabne, qfirstfit ou qchaware).', 'warn', 8000);
           sim.coreAndSpectrumAssignment = 'qabne';
         }
       }
@@ -294,7 +294,9 @@
           ['span', 'span — pools por trecho com TDM (artigo-base, Dibaj et al.)']], true),
         sel('qchSlotPolicy', 'Ordem de escolha do slot do QCh', [
           ['abne', 'abne — regra do ABNE/ACINE para o núcleo QKD (centro: medium fit; par: last fit; ímpar: first fit)'],
-          ['firstfit', 'firstfit — menor índice de slot primeiro']].concat(gran === 'route' ? [
+          ['firstfit', 'firstfit — menor índice de slot primeiro'],
+          ['lastfit', 'lastfit — maior índice de slot primeiro'],
+          ['randomfit', 'randomfit — slot livre sorteado (semente da proteção, reprodutível)']].concat(gran === 'route' ? [
           ['lowestloss', 'lowestloss — slot mais próximo do mínimo de atenuação']] : []), true),
         num('qchGuardBand', 'Banda de guarda entre QChs', 'slots no núcleo QKD; 0 = sem guarda (como até a Parte 39)', { int: true }),
         sel('wavelengthPolicy', 'Comprimento de onda do QCh', [

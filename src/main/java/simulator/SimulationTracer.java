@@ -73,7 +73,7 @@ public final class SimulationTracer {
         this.replication = replication;
         this.first = Math.max(0, firstRequest);
         this.max = Math.max(1, Math.min(maxRequests, 50000));
-        this.out = new File(new File(caseDir, "visualizador"), caseName + "_lp" + loadPoint + "_rep" + replication + ".json");
+        this.out = new File(new File(caseDir, "visualizador"), caseName + "_lp" + loadPoint + "_rep" + replication + ".json.gz"); // Parte 71: gzip (~13x smaller)
     }
 
     /** True while the current arrival is inside the window. */
@@ -93,6 +93,7 @@ public final class SimulationTracer {
             startTime = timeHours;
             header = header(cp);
             snapshot = snapshot(cp);
+            if (internal) { TraceProbe.open(); opened = true; }
         }
         if (started && internal) {
             current = r;
@@ -549,8 +550,11 @@ public final class SimulationTracer {
 
     // ------------------------------------------------------------------ file
 
+    private boolean opened;
+
     private void finish(String reason) {
         done = true;
+        if (opened) { opened = false; TraceProbe.close(); }
         final Map<String, Object> root = new LinkedHashMap<String, Object>(header);
         root.put("endReason", reason);
         root.put("startTime", round(startTime, 6));
@@ -561,9 +565,12 @@ public final class SimulationTracer {
             out.getParentFile().mkdirs();
             final Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().create();
             final File tmp = new File(out.getParentFile(), out.getName() + ".tmp");
-            try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+            try (Writer w = new OutputStreamWriter(new java.util.zip.GZIPOutputStream(
+                    new java.io.BufferedOutputStream(new FileOutputStream(tmp), 1 << 16), 1 << 16), StandardCharsets.UTF_8)) {
                 gson.toJson(root, w);
             }
+            final File plain = new File(out.getParentFile(), out.getName().substring(0, out.getName().length() - 3));
+            if (plain.isFile()) plain.delete(); // Parte 71: the .json of an earlier run of the same case/load/replication
             if (out.exists() && !out.delete()) {
                 System.out.println("[trace] nao foi possivel substituir " + out);
             }

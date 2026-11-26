@@ -166,6 +166,11 @@ public class QKDMesh extends Mesh {
         return keyDemandPolicy;
     }
 
+    /** Parte 71: seed of the protected-request draw (also seeds the QCh random fit). */
+    public long getProtectionRandomSeed() {
+        return protectionRandomSeed;
+    }
+
     public QKDNetworkParameters getQkdNetworkParameters() {
         return qkdNetworkParameters;
     }

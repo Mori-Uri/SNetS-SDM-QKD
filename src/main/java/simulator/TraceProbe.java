@@ -23,6 +23,18 @@ public final class TraceProbe {
 
     private static final ThreadLocal<SimulationTracer> CURRENT = new ThreadLocal<SimulationTracer>();
 
+    /** Parte 71: tracers of this JVM inside their window; ON goes back to false when none is (cheaper probes). */
+    private static final java.util.concurrent.atomic.AtomicInteger OPEN = new java.util.concurrent.atomic.AtomicInteger();
+
+    static void open() {
+        OPEN.incrementAndGet();
+        ON = true;
+    }
+
+    static void close() {
+        if (OPEN.decrementAndGet() <= 0) ON = OPEN.get() > 0;
+    }
+
     static void begin(SimulationTracer t) {
         ON = true;
         CURRENT.set(t);

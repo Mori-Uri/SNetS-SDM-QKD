@@ -46,6 +46,9 @@ public class GPRMCSA implements Serializable {
 	private static final String ROUTING_FIXEDROUTES = "fixedroutes";
 	private static final String ROUTING_SCSP = "scsp";
 	private static final String ROUTING_MMRDS = "mmrds";
+	// Parte 71: MMRDS-XT (Mori et al., WGRS/SBRC 2025) = MMRDS_v2; DIV in others.variables.divider (km)
+	private static final String ROUTING_MMRDS_V2 = "mmrdsv2";
+	private static final String ROUTING_MMRDS_XT = "mmrdsxt";
 
 	// K routing
 	private static final String ROUTING_K_FIXEDROUTES = "kfixedroutes";
@@ -251,6 +254,9 @@ public class GPRMCSA implements Serializable {
 				return new FixedRoutes();
 			case ROUTING_MMRDS:
 				return new MMRDS();
+			case ROUTING_MMRDS_V2:
+			case ROUTING_MMRDS_XT:
+				return new MMRDS_v2();
 			case ROUTING_SCSP:
 				return new SCSP();
 			default:

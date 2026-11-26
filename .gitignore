@@ -253,3 +253,6 @@ launcher/*.lnk
 /routesByPar.txt
 # Tabelas locais de topologias (capitais), nao versionadas
 docs/topologias/
+# Parte 70: casos de estudo locais (entradas e resultados ficam fora do git)
+/simulations/Ideia3/
+/simulations/Poti_v3_sem_derivacoes/

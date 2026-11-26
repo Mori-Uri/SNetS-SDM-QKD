@@ -121,9 +121,9 @@ public final class QKDNetworkParameters implements Serializable {
         }
         final String slotPolicy = config.getQchSlotPolicy();
         if (!"firstfit".equals(slotPolicy) && !"lowestloss".equals(slotPolicy) && !"abne".equals(slotPolicy)
-                && !"maxskr".equals(slotPolicy)) {
+                && !"maxskr".equals(slotPolicy) && !"lastfit".equals(slotPolicy) && !"randomfit".equals(slotPolicy)) {
             throw new IllegalArgumentException(
-                    "network.qkd.qchSlotPolicy must be \"abne\", \"firstfit\", \"lowestloss\" or \"maxskr\"");
+                    "network.qkd.qchSlotPolicy must be \"abne\", \"firstfit\", \"lastfit\", \"randomfit\", \"lowestloss\" or \"maxskr\"");
         }
         if (config.getQchGuardBand() < 0) {
             throw new IllegalArgumentException("network.qkd.qchGuardBand must be >= 0");
@@ -285,7 +285,7 @@ public final class QKDNetworkParameters implements Serializable {
         return pichSlots;
     }
 
-    /** Parte 40: "firstfit", "lowestloss" or "abne" (spectral rule of the QKD core, as ABNE/ACINE); Parte 49: "maxskr". */
+    /** Parte 40: "firstfit", "lowestloss" or "abne" (spectral rule of the QKD core, as ABNE/ACINE); Parte 49: "maxskr"; Parte 71: "lastfit", "randomfit". */
     public String getQchSlotPolicy() { return qchSlotPolicy; }
     /** Parte 40: guard band (slots) between QChs in the QKD core. */
     public int getQchGuardBand() { return qchGuardBand; }

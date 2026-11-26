@@ -20,6 +20,8 @@ public final class QKDAlgorithmFactory {
     public static final String CORE_SPECTRUM_QABNE = "qabne";
     /** First fit over the classical cores (lowest slot, then lowest core). */
     public static final String CORE_SPECTRUM_QFIRSTFIT = "qfirstfit";
+    /** Parte 71: QCh-aware assignment (non-adjacent cores first, then away from the active QChs). */
+    public static final String CORE_SPECTRUM_QCHAWARE = "qchaware";
     /** Classical RMSTA of Dibaj et al. (2024): K paths, min ending channel index. */
     public static final String INTEGRATED_QRMSTA = "qrmsta";
 
@@ -38,12 +40,16 @@ public final class QKDAlgorithmFactory {
         if (CORE_SPECTRUM_QFIRSTFIT.equalsIgnoreCase(n)) {
             return new QKDFirstFit();
         }
+        if (CORE_SPECTRUM_QCHAWARE.equalsIgnoreCase(n)) {
+            return new qkd.algorithms.coreSpectrumAssignment.QChAware();
+        }
         return null;
     }
 
     public static boolean isQkdCoreAndSpectrumAlgorithm(String name) {
         String n = name == null ? "" : name.trim();
-        return CORE_SPECTRUM_QABNE.equalsIgnoreCase(n) || CORE_SPECTRUM_QFIRSTFIT.equalsIgnoreCase(n);
+        return CORE_SPECTRUM_QABNE.equalsIgnoreCase(n) || CORE_SPECTRUM_QFIRSTFIT.equalsIgnoreCase(n)
+                || CORE_SPECTRUM_QCHAWARE.equalsIgnoreCase(n);
     }
 
     /** Returns the QKD-addon integrated RMLSA for this name, or null when the name is not a QKD one. */

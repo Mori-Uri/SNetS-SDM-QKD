@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
  */
 public final class LauncherServer {
 
-    static final String VERSION = "1.24.1";
+    static final String VERSION = "1.25.0";
 
     private final Settings settings;
     private final Workspace workspace;
@@ -689,6 +689,10 @@ public final class LauncherServer {
     private static void sendFile(HttpExchange ex, File f) throws IOException {
         ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         ex.getResponseHeaders().set("Cache-Control", "no-store");
+        if (f.getName().toLowerCase().endsWith(".gz")) {
+            // Parte 71: gzip record sent as it is; the browser decompresses it (Content-Encoding)
+            ex.getResponseHeaders().set("Content-Encoding", "gzip");
+        }
         ex.sendResponseHeaders(200, f.length());
         try (OutputStream os = ex.getResponseBody()) {
             java.nio.file.Files.copy(f.toPath(), os);

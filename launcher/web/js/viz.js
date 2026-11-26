@@ -223,7 +223,7 @@
     V.files = null; V.error = null;
     try {
       const list = await App.api.files(C.casePath + '/visualizador');
-      V.files = (list || []).filter((f) => !f.dir && /\.json$/i.test(f.name)).sort((a, b) => b.mtime - a.mtime);
+      V.files = (list || []).filter((f) => !f.dir && /\.json(\.gz)?$/i.test(f.name)).sort((a, b) => b.mtime - a.mtime);
     } catch (e) {
       V.files = [];
     }

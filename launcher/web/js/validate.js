@@ -79,7 +79,7 @@
           if (net.qkd[k] !== undefined && !(Number.isInteger(Number(net.qkd[k])) && Number(net.qkd[k]) >= 0)) add('err', 'network', `qkd.${k} deve ser um inteiro ≥ 0.`);
         }
         if (net.qkd.qchGranularity !== undefined && !['route', 'link', 'span'].includes(String(net.qkd.qchGranularity).toLowerCase())) add('err', 'network', 'qkd.qchGranularity deve ser route, link ou span.');
-        if (net.qkd.qchSlotPolicy !== undefined && !['abne', 'firstfit', 'lowestloss', 'maxskr'].includes(String(net.qkd.qchSlotPolicy).toLowerCase())) add('err', 'network', 'qkd.qchSlotPolicy deve ser abne, firstfit, lowestloss ou maxskr.');
+        if (net.qkd.qchSlotPolicy !== undefined && !['abne', 'firstfit', 'lastfit', 'randomfit', 'lowestloss', 'maxskr'].includes(String(net.qkd.qchSlotPolicy).toLowerCase())) add('err', 'network', 'qkd.qchSlotPolicy deve ser abne, firstfit, lastfit, randomfit, lowestloss ou maxskr.');
         // 1.18.0: QCh guard band and PICh placement
         if (net.qkd.qchGuardBand !== undefined && !(Number.isInteger(Number(net.qkd.qchGuardBand)) && Number(net.qkd.qchGuardBand) >= 0)) add('err', 'network', 'qkd.qchGuardBand deve ser um inteiro ≥ 0.');
         if (net.qkd.pichGuardBand !== undefined && !(Number.isInteger(Number(net.qkd.pichGuardBand)) && Number(net.qkd.pichGuardBand) >= -1)) add('err', 'network', 'qkd.pichGuardBand deve ser −1 (guardBand da rede) ou um inteiro ≥ 0.');
@@ -179,7 +179,7 @@
     }
     if (isPlainObject(sim) && isPlainObject(net) && isPlainObject(net.qkd)) {
       const qkdOn = !!net.qkd.enabled;
-      const qkdCsa = ['qabne', 'qfirstfit'];
+      const qkdCsa = ['qabne', 'qfirstfit', 'qchaware'];
       if (qkdOn && sim.coreAndSpectrumAssignment && !qkdCsa.includes(String(sim.coreAndSpectrumAssignment).toLowerCase())) {
         add('err', 'simulation', `Com QKD habilitado a alocação de núcleo e espectro precisa ser um algoritmo do addon (${qkdCsa.join(', ')}); "${sim.coreAndSpectrumAssignment}" não é aceito.`);
       }

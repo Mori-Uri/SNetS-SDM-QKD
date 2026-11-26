@@ -66,6 +66,8 @@ public final class QKDSharedResourceManager implements Serializable {
     private final boolean routeGranularity;
     /** Part 26: one QCh per session (no reuse of spare key rate). */
     private final boolean dedicatedQch;
+    /** Parte 71: qchSlotPolicy "randomfit" (seeded by the protection seed, so runs are reproducible). */
+    private final java.util.Random slotRandom;
     /** Part 26: QKD transmitters/receivers in use per QKD node: {QTx, QRx, peak QTx, peak QRx}. */
     private final Map<String, long[]> qEquipment = new java.util.TreeMap<String, long[]>();
     /** Part 26: arrival-sampled sums {QTx, QRx} per node, for the mean occupancy. */
@@ -135,6 +137,7 @@ public final class QKDSharedResourceManager implements Serializable {
         this.wavelengthLanes = np.isWavelengthLanes();
         this.routeGranularity = np.isRouteGranularity();
         this.dedicatedQch = np.isDedicatedQch();
+        this.slotRandom = new java.util.Random(mesh.getProtectionRandomSeed() * 31L + 0x51C4L);
         if (mesh.getNodeList() != null)
             for (network.Node n : mesh.getNodeList()) networkNodeNames.add(n.getName());
     }
@@ -512,7 +515,9 @@ public final class QKDSharedResourceManager implements Serializable {
             if (ok) starts.add(Integer.valueOf(start));
         }
         final int rule = qchRule(links.get(0));
-        if (rule == 2) {
+        if (rule == 3) {
+            Collections.shuffle(starts, slotRandom); // Parte 71: random fit
+        } else if (rule == 2) {
             Collections.reverse(starts); // Parte 40: last fit (even outer QKD core, qchSlotPolicy = abne)
         } else if (rule == 0) {
             final int reference = n / 2; // Parte 40: medium fit (central QKD core), same reference as qABNE/ABNE
@@ -664,7 +669,7 @@ public final class QKDSharedResourceManager implements Serializable {
         Core core = link.getCore(coreId);
         if (core == null || !core.isQkdReserved()) return null;
         if (!equipmentAvailable(plan.getSpans())) return null;
-        int[] band = chooseBand(core.getFreeSpectrumBandsForQKD(guardBand), qchSlots, qchRule(link), core.getNumOfSlots());
+        int[] band = chooseBand(core.getFreeSpectrumBandsForQKD(guardBand), qchSlots, qchRule(link), core.getNumOfSlots(), slotRandom);
         if (band == null || !core.useSpectrumForQKD(band, guardBand)) { lastActivationFailure = "SPECTRUM"; return null; }
         QKDChannelAllocation allocation = new QKDChannelAllocation(
                 link, coreId, band, guardBand, plan.getSpanCount());
@@ -722,12 +727,23 @@ public final class QKDSharedResourceManager implements Serializable {
         int maxLanes = core.getNumOfSlots() / Math.max(1, qchSlots + guardBand);
         Set<Integer> used = new LinkedHashSet<Integer>();
         for (QKDSharedChannel c : pool) used.add(Integer.valueOf(c.getLane()));
+        final int rule = qchRule(link);
         int lane = 0;
         while (used.contains(Integer.valueOf(lane))) lane++;
         if (lane >= maxLanes) { lastActivationFailure = "SPECTRUM"; return null; }
+        if (rule == 3 && !wavelengthLanes) {
+            // Parte 71: random fit, a random unused lane of the first-fit grid
+            int freeLanes = 0;
+            for (int k = 0; k < maxLanes; k++) if (!used.contains(Integer.valueOf(k))) freeLanes++;
+            int pick = slotRandom.nextInt(freeLanes);
+            for (int k = 0; k < maxLanes; k++) {
+                if (used.contains(Integer.valueOf(k))) continue;
+                if (pick-- == 0) { lane = k; break; }
+            }
+        }
         // SNetS spectrum slots are numbered 1..numOfSlots
         int start = wavelengthLanes ? laneStartAtWavelength(core, lane, maxLanes, qchSlots, guardBand)
-                : laneStart(core, lane, maxLanes, qchSlots, guardBand, qchRule(link));
+                : laneStart(core, lane, maxLanes, qchSlots, guardBand, rule == 3 ? 1 : rule);
         if (start < 1) { lastActivationFailure = "SPECTRUM"; return null; }
         int[] band = new int[] {start, start + qchSlots - 1};
         List<Link> links = new ArrayList<Link>();
@@ -904,13 +920,33 @@ public final class QKDSharedResourceManager implements Serializable {
      */
     private int qchRule(Link link) {
         QKDNetworkParameters np = mesh.getQkdNetworkParameters();
-        if (!"abne".equals(np.getQchSlotPolicy())) return 1;
+        final String p = np.getQchSlotPolicy();
+        if ("lastfit".equals(p)) return 2;   // Parte 71
+        if ("randomfit".equals(p)) return 3; // Parte 71
+        if (!"abne".equals(p)) return 1;
         return QKDNetworkParameters.abneRule(np.getQuantumCoreId(), link.getNumberOfCores());
     }
 
     /** Parte 40: band of {@code slots} slots chosen by the rule among the free bands (sorted by slot). */
     static int[] chooseBand(List<int[]> bands, int slots, int rule, int numSlots) {
-        if (rule == 1) return firstFit(bands, slots);
+        return chooseBand(bands, slots, rule, numSlots, null);
+    }
+
+    /** Parte 71: rule 3 = random fit, a uniformly drawn feasible start slot. */
+    static int[] chooseBand(List<int[]> bands, int slots, int rule, int numSlots, java.util.Random random) {
+        if (rule == 3 && random != null) {
+            int total = 0;
+            for (int[] b : bands) total += Math.max(0, b[1] - b[0] + 2 - slots);
+            if (total == 0) return null;
+            int pick = random.nextInt(total);
+            for (int[] b : bands) {
+                int c = Math.max(0, b[1] - b[0] + 2 - slots);
+                if (pick < c) return new int[] {b[0] + pick, b[0] + pick + slots - 1};
+                pick -= c;
+            }
+            return null;
+        }
+        if (rule == 1 || rule == 3) return firstFit(bands, slots);
         if (rule == 2) {
             for (int i = bands.size() - 1; i >= 0; i--) {
                 int[] b = bands.get(i);

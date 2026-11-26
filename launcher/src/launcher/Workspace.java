@@ -156,7 +156,7 @@ final class Workspace {
             File[] tr = new File(dir, "visualizador").listFiles();
             if (tr != null) {
                 for (File f : tr) {
-                    if (f.isFile() && f.getName().toLowerCase().endsWith(".json")) {
+                    if (f.isFile() && isTraceName(f.getName())) {
                         traces++;
                         traceLast = Math.max(traceLast, f.lastModified());
                     }
@@ -395,8 +395,14 @@ final class Workspace {
      * Parte 68: a record of the visualizer (a .json file in a "visualizador" folder of a case). It is sent as it is,
      * without the 16 MB limit of readTextFile: a record with internal attempts easily passes it.
      */
+    /** Parte 71 (1.25.0): records are .json or, since simulator Parte 71, .json.gz. */
+    static boolean isTraceName(String name) {
+        String n = name == null ? "" : name.toLowerCase();
+        return n.endsWith(".json") || n.endsWith(".json.gz");
+    }
+
     File traceFile(String rel) throws IOException {
-        if (rel == null || !rel.toLowerCase().endsWith(".json")) {
+        if (rel == null || !isTraceName(rel)) {
             throw new IllegalArgumentException("Registro do visualizador inválido: " + rel);
         }
         File f = resolve(rel);

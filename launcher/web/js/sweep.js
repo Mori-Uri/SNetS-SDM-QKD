@@ -18,7 +18,7 @@
     { label: 'Janela de detecção T_g (ps)', file: 'qkdPhysicalLayer', path: 'detector.detectorGateWindowPs', values: '50,100,200,500' },
     { label: 'Fração protegida por QKD', file: 'simulation', path: 'qkdProtectedRequestProbability', values: '0.05,0.1,0.2,0.5' },
     { label: 'Coeficiente de acoplamento h', file: 'physicalLayer', path: 'couplingCoefficient', values: '0.006,0.012,0.024' },
-    { label: 'Algoritmo de núcleo/espectro', file: 'simulation', path: 'coreAndSpectrumAssignment', values: 'qabne,qfirstfit' },
+    { label: 'Algoritmo de núcleo/espectro', file: 'simulation', path: 'coreAndSpectrumAssignment', values: 'qabne,qfirstfit,qchaware' },
   ];
 
   /** Scalar leaves (numbers, strings, booleans) of a JSON object as dotted paths. */
