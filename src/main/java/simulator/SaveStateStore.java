@@ -331,6 +331,14 @@ public final class SaveStateStore {
 
     private final File dir;
     private final String inputHash;
+    /**
+     * Parte 73: input hashes of the same inputs with earlier builds whose simulation is identical to this one (only
+     * the writing of the results changed), so their save states are resumed. Parte 71 jar:
+     */
+    private static final String[] COMPATIBLE_BUILDS = {
+        "cc591d3a08311369a0f1efa99f0812e00eb872f6ab73cf3846dafe007861e056",
+    };
+    private final java.util.Set<String> compatibleHashes = new java.util.HashSet<String>();
     private final long intervalNanos;
 
     private SaveStateStore(File dir, String inputHash, long intervalNanos) {
@@ -349,6 +357,7 @@ public final class SaveStateStore {
         final double minutes = cfg == null ? 10.0 : cfg.getIntervalMinutes();
         final long interval = (long) (Math.max(0.0, minutes) * 60e9);
         final SaveStateStore st = new SaveStateStore(new File(caseDir, FOLDER), inputHash(sr), interval);
+        for (String b : COMPATIBLE_BUILDS) st.compatibleHashes.add(inputHash(sr, b)); // Parte 73
         st.keepAfterFinish = cfg != null && cfg.isKeepAfterFinish();
         final File[] files = caseDir.listFiles();
         if (files != null) {
@@ -430,7 +439,7 @@ public final class SaveStateStore {
             }
         }) {
             final State s = (State) in.readObject();
-            if (!inputHash.equals(s.inputHash)) {
+            if (!inputHash.equals(s.inputHash) && !compatibleHashes.contains(s.inputHash)) {
                 System.out.println("Save state " + f.getName() + " ignorado: arquivos de entrada diferentes.");
                 return null;
             }
@@ -502,6 +511,10 @@ public final class SaveStateStore {
 
     /** SHA-256 of the input files that define the results (threads and saveState excluded). */
     static String inputHash(SimulationRequest sr) {
+        return inputHash(sr, simulatorBuild());
+    }
+
+    static String inputHash(SimulationRequest sr, String build) {
         final Gson gson = new Gson();
         final StringBuilder sb = new StringBuilder();
         sb.append(gson.toJson(sr.getNetworkConfig())).append('|');
@@ -519,7 +532,7 @@ public final class SaveStateStore {
             o.remove("trace"); // Parte 66: the trace does not change the simulation
         }
         sb.append(gson.toJson(sim));
-        sb.append('|').append(simulatorBuild()); // Parte 52: a state of another build of the simulator is not resumed
+        sb.append('|').append(build); // Parte 52: a state of another build of the simulator is not resumed
         try {
             final byte[] d = MessageDigest.getInstance("SHA-256").digest(sb.toString().getBytes(StandardCharsets.UTF_8));
             final StringBuilder hex = new StringBuilder();

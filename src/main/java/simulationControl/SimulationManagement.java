@@ -323,14 +323,64 @@ public class SimulationManagement {
             }
         }
         if (all.isEmpty()) return null;
-        int slots = 0;
-        for (measurement.SpectrumUtilization su : all) slots = Math.max(slots, su.getMaxSlotsByLinks());
-        StringBuilder sb = new StringBuilder();
-        sb.append("Metrics,LoadPoint,Link,Core,Replication");
-        for (int s = 1; s <= slots; s++) sb.append(',').append(s);
-        sb.append('\n');
-        for (measurement.SpectrumUtilization su : all) su.appendSlotUtilizationRows(sb, slots);
-        return sb.toString();
+        int maxSlots = 0;
+        for (measurement.SpectrumUtilization su : all) maxSlots = Math.max(maxSlots, su.getMaxSlotsByLinks());
+        final int slots = maxSlots;
+        // Parte 73: written in pieces to a temporary file (one replication at a time), not as one String
+        return CsvSpool.spool("SlotUtilization", new CsvSpool.Source() {
+            @Override
+            public boolean write(java.io.Writer w) throws java.io.IOException {
+                StringBuilder sb = new StringBuilder();
+                sb.append("Metrics,LoadPoint,Link,Core,Replication");
+                for (int s = 1; s <= slots; s++) sb.append(',').append(s);
+                sb.append('\n');
+                for (measurement.SpectrumUtilization su : all) {
+                    su.appendSlotUtilizationRows(sb, slots);
+                    w.append(sb);
+                    sb.setLength(0);
+                }
+                return true;
+            }
+        });
+    }
+
+    /**
+     * Parte 73: a CSV of BlockingDetailRecorder written one load point and replication at a time to a temporary file.
+     * Each call gets the snapshots with every other position set to null (same indices), so the rows keep their
+     * LoadPoint and Replication; the header of the pieces after the first is dropped.
+     */
+    private static String spoolPerSimulation(String name, final List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps,
+            final boolean channel) {
+        return CsvSpool.spool(name, new CsvSpool.Source() {
+            @Override
+            public boolean write(java.io.Writer w) throws java.io.IOException {
+                boolean header = false;
+                for (int lp = 0; lp < snaps.size(); lp++) {
+                    for (int rep = 0; rep < snaps.get(lp).size(); rep++) {
+                        if (snaps.get(lp).get(rep) == null) continue;
+                        List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> one =
+                                new ArrayList<List<qkd.metrics.BlockingDetailRecorder.Snapshot>>(snaps.size());
+                        for (int l = 0; l < snaps.size(); l++) {
+                            List<qkd.metrics.BlockingDetailRecorder.Snapshot> row =
+                                    new ArrayList<qkd.metrics.BlockingDetailRecorder.Snapshot>(snaps.get(l).size());
+                            for (int r = 0; r < snaps.get(l).size(); r++) row.add(l == lp && r == rep ? snaps.get(l).get(r) : null);
+                            one.add(row);
+                        }
+                        String part = channel ? qkd.metrics.BlockingDetailRecorder.toChannelSlotCsv(one)
+                                : qkd.metrics.BlockingDetailRecorder.toSlotCsv(one);
+                        if (part == null) continue;
+                        if (header) {
+                            int nl = part.indexOf('\n');
+                            w.write(part, nl + 1, part.length() - nl - 1);
+                        } else {
+                            w.write(part);
+                            header = true;
+                        }
+                    }
+                }
+                return header;
+            }
+        });
     }
 
     /** Part 25: BlockingDetails.csv (observation-only counters of the control plane). */
@@ -350,7 +400,7 @@ public class SimulationManagement {
         List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps = blockingSnapshots();
         if (snaps == null) return null;
         try {
-            return slots ? qkd.metrics.BlockingDetailRecorder.toChannelSlotCsv(snaps)
+            return slots ? spoolPerSimulation("QKDChannelSlotBlocking", snaps, true) // Parte 73
                     : qkd.metrics.BlockingDetailRecorder.toChannelCsv(snaps);
         } catch (RuntimeException e) {
             e.printStackTrace();
@@ -363,7 +413,7 @@ public class SimulationManagement {
         List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps = blockingSnapshots();
         if (snaps == null) return null;
         try {
-            return qkd.metrics.BlockingDetailRecorder.toSlotCsv(snaps);
+            return spoolPerSimulation("SlotBlocking", snaps, false); // Parte 73
         } catch (RuntimeException e) {
             e.printStackTrace();
             return null;
@@ -377,14 +427,23 @@ public class SimulationManagement {
         List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps =
                 new ArrayList<List<qkd.metrics.BlockingDetailRecorder.Snapshot>>();
         for (List<Simulation> load : simulations) {
+            for (Simulation sim : load) {
+                Object cp = sim == null ? null : sim.getControlPlane();
+                if (!(cp instanceof QKDControlPlane) && !(cp instanceof qkd.metrics.ObservedClassicalControlPlane)) return null;
+            }
+        }
+        for (List<Simulation> load : simulations) {
             List<qkd.metrics.BlockingDetailRecorder.Snapshot> row =
                     new ArrayList<qkd.metrics.BlockingDetailRecorder.Snapshot>();
-            for (Simulation sim : load) {
-                Object cp = sim.getControlPlane();
+            for (int i = 0; i < load.size(); i++) {
+                Object cp = load.get(i).getControlPlane();
                 if (cp instanceof QKDControlPlane) row.add(((QKDControlPlane) cp).snapshotBlockingDetails());
-                else if (cp instanceof qkd.metrics.ObservedClassicalControlPlane)
-                    row.add(((qkd.metrics.ObservedClassicalControlPlane) cp).snapshotBlockingDetails());
-                else return null;
+                else row.add(((qkd.metrics.ObservedClassicalControlPlane) cp).snapshotBlockingDetails());
+                // Parte 73: this is the last use of the simulation (QKDStatistics, AlgorithmCost and QKDMetrics were
+                // built before; SlotUtilization uses mainMeasuremens). Releasing it here lets the network, the
+                // circuits and the original counters be collected while the copies are made: before, the copies of
+                // the 150 simulations of a POTI case were added on top of the 150 simulations and the 2 GB heap ran out.
+                load.set(i, null);
             }
             snaps.add(row);
         }

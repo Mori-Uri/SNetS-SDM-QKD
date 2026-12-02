@@ -144,6 +144,7 @@ final class Settings {
         m.put("javacCommandSetting", get("javacCommand", ""));
         m.put("defaultJar", get("defaultJar", ""));
         m.put("jvmArgs", get("jvmArgs", ""));
+        m.put("defaultHeapArg", Runner.defaultHeapArg()); // Parte 74
         m.put("runConsole", runConsole());
         m.put("consoleSupported", isWindows());
         m.put("projectRootSetting", get("projectRoot", ""));

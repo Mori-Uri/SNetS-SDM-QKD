@@ -5,6 +5,9 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [74](#parte-74) | Parte 74 — launcher 1.25.2: memória máxima do Java automática (3 GB com até 10 GB de RAM) |
+| [73](#parte-73) | Parte 73 — falta de memória ao gravar os resultados de casos grandes (SlotBlocking e SlotUtilization) |
+| [72](#parte-72) | Parte 72 — launcher 1.25.1: protótipo da REMESSA (Salvador) e POTI (V1) com derivações nas topologias prontas |
 | [71](#parte-71) | Parte 71 — MMRDS-XT, alocação qchaware, QCh lastfit/randomfit e registro do visualizador em gzip (launcher 1.25.0) |
 | [70](#parte-70) | Parte 70 — launcher 1.24.1: topologia POTI (Teresina) nas topologias prontas |
 | [69](#parte-69) | Parte 69 — launcher 1.24.0: visualizador (cliques, navegação por tipo, legenda dos núcleos, SKR e página própria) |
@@ -53,6 +56,80 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [23](#parte-23) | Addon QKD — Parte 23: cenário de estudo da qualificação |
 | [21–22](#parte-21-22) | Entrega QKD - Partes 21 e 22 (+ interface) |
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
+
+---
+
+<a id="parte-74"></a>
+## Parte 74 — launcher 1.25.2: memória máxima do Java automática (3 GB com até 10 GB de RAM)
+
+Quando os argumentos da JVM (Configurações do launcher) não têm `-Xmx`, o launcher passa a acrescentar uma memória
+máxima a cada simulação e ferramenta: **3 GB** em máquinas com até 10 GB de RAM (sempre deixando ao menos 1 GB para o
+sistema) e **40 % da RAM** acima disso. Antes o Java usava o próprio padrão, 1/4 da RAM (2 GB numa máquina de 8 GB),
+pouco para casos de 100 mil requisições com 15 cargas × 10 replicações (Parte 73). Um `-Xmx` (ou `-XX:MaxRAM...`)
+escrito nos argumentos continua valendo. O campo mostra o valor automático, com o aviso de que, rodando casos em
+paralelo, cada um pode usar esse tanto.
+
+**Arquivos:** `launcher/src/launcher/Runner.java`, `launcher/src/launcher/Settings.java`,
+`launcher/src/launcher/LauncherServer.java`, `launcher/web/js/app.js` e `launcher/snets-launcher.jar`.
+
+---
+
+<a id="parte-73"></a>
+## Parte 73 — falta de memória ao gravar os resultados de casos grandes (SlotBlocking e SlotUtilization)
+
+**Problema.** Os casos da POTI (V1) com 15 pontos de carga × 10 replicações terminavam as 150 simulações e caíam
+com `OutOfMemoryError: Java heap space` ao montar os CSVs, sem gravar nenhum resultado. O Java usa por padrão 1/4 da
+RAM (cerca de 2 GB numa máquina de 8 GB). No fim da execução ficavam na memória, ao mesmo tempo: as 150 simulações
+inteiras (rede, circuitos, geradores e contadores por slot), uma cópia dos contadores por slot de cada simulação e os
+CSVs SlotBlocking, SlotUtilization e QKDChannelSlotBlocking como `String` (cada um com cerca de 50 MB numa execução
+curta e bem mais com 100 mil requisições), mais as cópias que o `StringBuilder` faz ao crescer.
+
+**Correção** (os resultados não mudam; só a forma de gravar):
+
+- SlotUtilization, SlotBlocking e QKDChannelSlotBlocking são escritos em pedaços (uma replicação por vez) num arquivo
+  temporário e depois movidos para a pasta do caso (`simulationControl/CsvSpool.java`), sem montar a `String` inteira.
+- Ao copiar os contadores de bloqueio de cada simulação (o último uso dela), a simulação é liberada, e a rede, os
+  circuitos e os contadores originais podem ser recolhidos enquanto as cópias são feitas.
+- Save states: os estados gravados pelo JAR da Parte 71 continuam válidos neste JAR (a simulação é a mesma). Assim, um
+  caso que caiu na gravação dos resultados e ainda tem a pasta `savestate` é retomado: as 150 simulações aparecem como
+  "já concluída" e só os resultados são gravados, em poucos minutos.
+
+Teste: POTI (V1), 15 cargas × 10 replicações, 2 000 requisições, `-Xmx1000m`: o JAR anterior cai por falta de
+memória e este termina; resultados iguais aos do JAR anterior (só a ordem das linhas "per pair" e o último dígito da
+energia consumida variam, como antes). Um caso retomado dos save states do JAR anterior dá os mesmos CSVs.
+
+Recomendação para casos grandes numa máquina de 8 GB: em Configurações do launcher, argumentos da JVM `-Xmx3g`, e
+uma simulação de cada vez.
+
+**Arquivos:** `src/main/java/simulationControl/CsvSpool.java` (novo), `SimulationManagement.java`,
+`SimulationFileManager.java`, `src/main/java/simulator/SaveStateStore.java` e `simulations/SNetS-SDM-QKD.jar`.
+
+---
+
+<a id="parte-72"></a>
+## Parte 72 — launcher 1.25.1: protótipo da REMESSA (Salvador) e POTI (V1) com derivações nas topologias prontas
+
+Topologia nova no grupo "Metropolitanas e de pequena escala": **REMESSA Salvador, protótipo (16 nós, 17 enlaces)**.
+É um protótipo ilustrativo da rede metropolitana REMESSA (RNP, Salvador), não a topologia real: os pontos (bairros e
+instituições) e as ligações são hipotéticos e os km são a distância em linha reta × 1,3 (rascunho
+`topologias_rascunho/remessa_prototipo.csv` e `.png`). Formato parecido com o da POTI: anel de 12 enlaces, 4 ramais e
+1 enlace de malha (Brotas–Iguatemi); enlaces de 0,87 a 6,84 km (média 3,3 km).
+
+1 PoP-BA (UFBA Ondina), 2 UFBA Federação, 3 UFBA Canela/Reitoria, 4 HUPES, 5 Nazaré (Mat. Climério), 6 Pelourinho
+(FMB), 7 IFBA Barbalho, 8 Brotas, 9 Candeal (Fiocruz), 10 UNEB Cabula, 11 Narandiba, 12 CAB, 13 Pituaçu, 14 Piatã
+(CIMATEC), 15 Iguatemi, 16 Rio Vermelho.
+
+Calibração (8 mil requisições, 1 replicação, 50 % protegidas, qabne, QTND 10 km), bloqueio a 1 500 / 2 250 / 3 000 E:
+djk 0,51 / 1,17 / 6,38 %; mmrds 0 / 0,12 / 1,76 %. A mesma faixa de carga da Ideia 4 serve.
+
+**POTI (V1) e POTI (V2).** A POTI da Parte 70 passa a se chamar **POTI (V2) Teresina, sem derivações (24 nós, 37
+enlaces)** (mesmo id `poti`, mesmos nós e enlaces). Entra a **POTI (V1) Teresina, com derivações (30 nós, 30 enlaces)**:
+o mesmo mapa com os pontos de derivação do cabo J2 a J7 como nós 25 a 30 (pontos sem equipamento), km pelo traçado
+(`topologias_rascunho/poti_v2_enlaces.csv`). As instituições têm a mesma numeração da V2. É um anel único com ramais,
+enlaces de 0,4 a 6,69 km. Atenção: no simulador os J são nós comuns; o gerador de tráfego uniforme também cria
+requisições de e para eles, e cada J conta como um salto.
+
+**Arquivos:** `launcher/web/js/presets.js`, `launcher/src/launcher/LauncherServer.java` e `launcher/snets-launcher.jar`.
 
 ---
 

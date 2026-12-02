@@ -134,14 +134,61 @@ final class Runner {
     private List<String> javaPrefix(String jvmArgs) {
         List<String> cmd = new ArrayList<String>();
         cmd.add(settings.javaCommand());
+        boolean heap = false;
         if (jvmArgs != null) {
             for (String a : jvmArgs.trim().split("\\s+")) {
                 if (!a.isEmpty()) {
                     cmd.add(a);
+                    if (a.startsWith("-Xmx") || a.startsWith("-XX:MaxRAM") || a.startsWith("-XX:MaxHeapSize")) {
+                        heap = true;
+                    }
                 }
             }
         }
+        if (!heap) {
+            cmd.add(defaultHeapArg()); // Parte 74
+        }
         return cmd;
+    }
+
+    /**
+     * Parte 74: memoria maxima do Java quando os argumentos da JVM nao dizem -Xmx. Sem isso o Java usa 1/4 da RAM
+     * (2 GB numa maquina de 8 GB), pouco para casos de 100 mil requisicoes com muitas cargas e replicacoes. Padrao:
+     * 3 GB com ate 10 GB de RAM e 40 % da RAM acima disso (sempre pelo menos 1 GB livre para o sistema).
+     */
+    static String defaultHeapArg() {
+        long mb = physicalMemoryMb();
+        long heap;
+        if (mb <= 0) {
+            heap = 3072;
+        } else if (mb <= 10 * 1024) {
+            heap = Math.min(3072, Math.max(1024, mb - 1024));
+        } else {
+            heap = mb * 40 / 100;
+        }
+        return heap % 1024 == 0 ? "-Xmx" + (heap / 1024) + "g" : "-Xmx" + heap + "m";
+    }
+
+    /** RAM fisica em MB, ou 0 quando a JVM nao informa. */
+    static long physicalMemoryMb() {
+        try {
+            Object os = java.lang.management.ManagementFactory.getOperatingSystemMXBean();
+            for (String name : new String[] {"getTotalMemorySize", "getTotalPhysicalMemorySize"}) {
+                try {
+                    java.lang.reflect.Method m = os.getClass().getMethod(name);
+                    m.setAccessible(true);
+                    Object v = m.invoke(os);
+                    if (v instanceof Long && ((Long) v).longValue() > 0) {
+                        return ((Long) v).longValue() / (1024L * 1024L);
+                    }
+                } catch (NoSuchMethodException e) {
+                    // next name
+                }
+            }
+        } catch (Throwable e) {
+            // unknown
+        }
+        return 0;
     }
 
     private Run caseJob(String casePath, String jarPath, String jvmArgs, boolean queued) throws IOException {

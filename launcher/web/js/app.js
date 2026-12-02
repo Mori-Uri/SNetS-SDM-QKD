@@ -880,7 +880,7 @@
     const sims = el('input.input.mono', { type: 'text', value: s.simulationsDirSetting, placeholder: s.simulationsDir });
     const java = el('input.input.mono', { type: 'text', value: s.javaCommandSetting, placeholder: s.javaCommand });
     const javac = el('input.input.mono', { type: 'text', value: s.javacCommandSetting || '', placeholder: 'automático (JDK do launcher, JAVA_HOME ou PATH)' });
-    const jvm = el('input.input.mono', { type: 'text', value: s.jvmArgs, placeholder: 'ex.: -Xmx8g' });
+    const jvm = el('input.input.mono', { type: 'text', value: s.jvmArgs, placeholder: 'vazio = ' + (s.defaultHeapArg || '-Xmx3g') + ' (automático)' });
     const imgs = el('input.input.mono', { type: 'text', value: s.imagesDirSetting || '', placeholder: s.imagesDir || 'launcher/figures' }); // Parte 60
     const jar = el('select.input', el('option', { value: '' }, '(automático: SNetS-SDM-QKD.jar, se existir)'),
       (st.info.jars || []).map((j) => el('option', { value: j.path }, j.name + ' · ' + j.location)));
@@ -903,7 +903,8 @@
       el('div.field', el('div.flabel', 'Pasta das imagens e animações'), App.browseField(imgs, 'folder', 'Pasta das imagens e animações'), el('div.help', 'Onde "Gravar imagens na pasta" e a animação gravam os arquivos. Vazio = launcher/figures.')),
       el('div.field', el('div.flabel', 'JAR padrão'), jar),
       el('div.field', el('div.flabel', 'Comando java'), App.browseField(java, 'file', 'java.exe'), el('div.help', 'Vazio = o mesmo Java que está rodando o launcher (' + st.info.javaVersion + ').')),
-      el('div.field', el('div.flabel', 'Argumentos da JVM padrão'), jvm),
+      el('div.field', el('div.flabel', 'Argumentos da JVM padrão'), jvm,
+        el('div.small.muted', 'Sem -Xmx, o launcher usa ' + (s.defaultHeapArg || '-Xmx3g') + ' de memória máxima por simulação (3 GB com até 10 GB de RAM; 40 % da RAM acima disso). Ao rodar casos em paralelo, cada um pode usar esse tanto.')),
       el('div.field', el('div.flabel', 'Comando javac (para Gerar JAR)'), App.browseField(javac, 'file', 'javac.exe'), el('div.help', 'Ex.: C:\\Program Files\\Eclipse Adoptium\\jdk-21\\bin\\javac.exe. Vazio = procurar sozinho.')),
       el('label.check', consoleCb, ' Abrir uma janela de console para cada execução (fechar a janela cancela a execução)'),
       !s.consoleSupported ? el('div.help', 'Janelas de console por execução só existem no Windows.') : null,

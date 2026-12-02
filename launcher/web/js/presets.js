@@ -80,9 +80,20 @@
     T('metro2', 'Metropolitana 2 (8 nós, 11 enlaces)', 'Rede metropolitana deitada (Fig. 6b); mesmo grafo da Metropolitana, com outra numeração', {
       1: [456, 870], 2: [579, 699], 3: [756, 699], 4: [948, 771], 5: [756, 891], 6: [948, 954], 7: [750, 1035], 8: [579, 1035],
     }, '1-2:25 2-3:20 3-4:35 3-5:40 5-4:30 4-6:20 5-6:45 6-7:40 7-8:50 2-8:40 1-8:30', 'metro'),
+    // Parte 72: POTI (V1), mapa novo COM as derivações do cabo (J2 a J7 viram nós 25 a 30), km pelo traçado
+    // (topologias_rascunho/poti_v2_enlaces.csv). Instituições com a mesma numeração da V2.
+    T('poti_v1', 'POTI (V1) Teresina, com derivações (30 nós, 30 enlaces)', 'Rede metropolitana POTI (RNP, Teresina), versão V1: mapa com as derivações do cabo como nós (J2 a J7 = 25 a 30, pontos sem equipamento). Anel único com ramais. Nós: 1 PoP-PI, 2 FACIME, 3 CCS, 4 HGV, 5 CPTN, 6 HU, 7 EL-DIR, 8 EL-MAC, 9 SESAPI, 10 IFPI-S, 11 EL-CEN, 12 UAPI, 13 MDER, 14 IFPI-C, 15 CTU, 16 EMBRAPA, 17 NTI, 18 CCA, 19 EL-SAT, 20 IFPI-R, 21 UESPI-D, 22 IFPI-D, 23 EL-PPI, 24 SEDET, 25 J2, 26 J3, 27 J4, 28 J5, 29 J6, 30 J7', {
+      1: [418, 575], 2: [350, 535], 3: [315, 492], 4: [291, 461], 5: [91, 375], 6: [494, 240], 7: [790, 691], 8:
+      [424, 724], 9: [266, 733], 10: [236, 641], 11: [223, 610], 12: [247, 579], 13: [536, 562], 14: [242, 492], 15:
+      [21, 362], 16: [367, 64], 17: [490, 169], 18: [620, 108], 19: [909, 340], 20: [902, 428], 21: [878, 608], 22:
+      [979, 632], 23: [378, 858], 24: [216, 531], 25: [541, 185], 26: [259, 275], 27: [813, 440], 28: [825, 633],
+      29: [484, 758], 30: [341, 759]
+    }, `16-26:3.85 18-25:1.49 17-25:0.72 6-25:0.85 6-26:3.22 6-27:6.69 15-5:0.93 5-4:3.63 5-26:2.53 20-27:1.12
+        4-3:0.47 4-14:0.69 3-2:0.68 2-1:1.05 13-1:1.47 12-11:0.51 12-24:0.69 12-1:2.46 21-28:0.89 22-28:2.13
+        10-9:1.27 10-11:0.4 9-30:1.41 19-27:1.95 7-28:0.79 7-29:4.95 8-29:1.43 8-30:1.18 23-30:1.28 27-28:3.35`, 'metro'),
     // Parte 70: rede metropolitana POTI (Teresina), mapa novo, sem as derivações do cabo (J): os pontos que se encontravam numa
     // derivação ficam ligados direto, com os km dos trechos somados (topologias_rascunho/poti_v3_sem_derivacoes.csv)
-    T('poti', 'POTI Teresina (24 nós, 37 enlaces)', 'Rede metropolitana POTI (RNP, Teresina), sem as derivações do cabo. Nós: 1 PoP-PI, 2 FACIME, 3 CCS, 4 HGV, 5 CPTN, 6 HU, 7 EL-DIR, 8 EL-MAC, 9 SESAPI, 10 IFPI-S, 11 EL-CEN, 12 UAPI, 13 MDER, 14 IFPI-C, 15 CTU, 16 EMBRAPA, 17 NTI, 18 CCA, 19 EL-SAT, 20 IFPI-R, 21 UESPI-D, 22 IFPI-D, 23 EL-PPI, 24 SEDET', {
+    T('poti', 'POTI (V2) Teresina, sem derivações (24 nós, 37 enlaces)', 'Rede metropolitana POTI (RNP, Teresina), versão V2: sem as derivações do cabo. Nós: 1 PoP-PI, 2 FACIME, 3 CCS, 4 HGV, 5 CPTN, 6 HU, 7 EL-DIR, 8 EL-MAC, 9 SESAPI, 10 IFPI-S, 11 EL-CEN, 12 UAPI, 13 MDER, 14 IFPI-C, 15 CTU, 16 EMBRAPA, 17 NTI, 18 CCA, 19 EL-SAT, 20 IFPI-R, 21 UESPI-D, 22 IFPI-D, 23 EL-PPI, 24 SEDET', {
       1: [418, 575], 2: [350, 535], 3: [315, 492], 4: [291, 461], 5: [91, 375], 6: [494, 240], 7: [790, 691], 8:
       [424, 724], 9: [266, 733], 10: [236, 641], 11: [223, 610], 12: [247, 579], 13: [536, 562], 14: [242, 492], 15:
       [21, 362], 16: [367, 64], 17: [490, 169], 18: [620, 108], 19: [909, 340], 20: [902, 428], 21: [878, 608], 22:
@@ -91,6 +102,13 @@
         7-19:6.09 6-7:10.83 7-22:2.92 7-20:5.26 7-21:1.68 8-23:2.46 8-9:2.59 9-23:2.69 6-19:8.64 19-22:7.43 19-20:3.07
         19-21:6.19 6-16:7.07 1-2:1.05 4-14:0.69 6-22:12.17 6-20:7.81 6-17:1.57 6-21:10.93 20-22:6.6 21-22:3.02
         20-21:5.36 9-10:1.27 1-13:1.47 1-12:2.46 12-24:0.69`, 'metro'),
+    // Parte 72: protótipo ILUSTRATIVO da REMESSA (RNP, Salvador). Pontos e ligações hipotéticos, km = linha reta x 1,3
+    // (topologias_rascunho/remessa_prototipo.csv). Não é a topologia real: substituir quando houver o mapa da RNP/PoP-BA.
+    T('remessa', 'REMESSA Salvador, protótipo (16 nós, 17 enlaces)', 'Protótipo ilustrativo da rede metropolitana REMESSA (RNP, Salvador): pontos e ligações hipotéticos, km em linha reta x 1,3. Anel de 12 enlaces, 4 ramais e 1 enlace de malha (8-15). Nós: 1 PoP-BA (UFBA Ondina), 2 UFBA Federação, 3 UFBA Canela/Reitoria, 4 HUPES, 5 Nazaré (Mat. Climério), 6 Pelourinho (FMB), 7 IFBA Barbalho, 8 Brotas, 9 Candeal (Fiocruz), 10 UNEB Cabula, 11 Narandiba, 12 CAB, 13 Pituaçu, 14 Piatã (CIMATEC), 15 Iguatemi, 16 Rio Vermelho', {
+      1: [130, 484], 2: [168, 463], 3: [54, 424], 4: [30, 459], 5: [175, 321], 6: [134, 275], 7: [217, 229], 8: [279, 356],
+      9: [341, 392], 10: [472, 101], 11: [576, 158], 12: [666, 136], 13: [797, 172], 14: [970, 30], 15: [493, 314], 16: [265, 548]
+    }, `1-2:0.89 2-3:2.46 3-5:3.23 5-6:1.26 6-7:1.93 7-8:2.88 8-10:6.51 10-12:4.01 12-13:2.77 13-15:6.84 15-16:6.64
+        16-1:3.04 3-4:0.87 8-9:1.46 10-11:2.41 13-14:4.55 8-15:4.46`, 'metro'),
     T('dt', 'DT (12 nós, 20 enlaces, 20 relays)', 'Rede Deutsche Telekom (Fig. 6c); os nós relay (13–32 na figura) viram nós confiáveis por enlace', {
       1: [1075, 195], 2: [532, 318], 3: [670, 338], 4: [825, 568], 5: [880, 125], 6: [862, 280], 7: [600, 420], 8: [1118, 370],
       9: [1162, 755], 10: [1080, 600], 11: [932, 742], 12: [1030, 805],

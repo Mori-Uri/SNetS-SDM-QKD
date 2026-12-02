@@ -351,6 +351,10 @@ public class SimulationFileManager {
      */
     private void saveFile(String path, String value) throws IOException {
         if(value==null) return;
+        if (CsvSpool.isSpooled(value)) { // Parte 73: large CSV already written to a temporary file
+            CsvSpool.moveTo(value, new File(path));
+            return;
+        }
 
         FileWriter fw;
 
