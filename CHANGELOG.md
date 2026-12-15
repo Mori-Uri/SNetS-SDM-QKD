@@ -5,6 +5,7 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [75](#parte-75) | Parte 75 — launcher 1.25.3: oito topologias metropolitanas brasileiras com km pelas ruas |
 | [74](#parte-74) | Parte 74 — launcher 1.25.2: memória máxima do Java automática (3 GB com até 10 GB de RAM) |
 | [73](#parte-73) | Parte 73 — falta de memória ao gravar os resultados de casos grandes (SlotBlocking e SlotUtilization) |
 | [72](#parte-72) | Parte 72 — launcher 1.25.1: protótipo da REMESSA (Salvador) e POTI (V1) com derivações nas topologias prontas |
@@ -58,6 +59,34 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
 
 ---
+
+<a id="parte-75"></a>
+## Parte 75 — launcher 1.25.3: oito topologias metropolitanas brasileiras com km pelas ruas
+
+Novas topologias prontas (grupo "Metropolitanas e de pequena escala"), transcritas dos esquemas publicados de cada
+rede. Os nós são as instituições, os PoPs/concentradores e as derivações do cabo; o km de cada enlace é a rota de
+carro pelas ruas (OSRM, dados OpenStreetMap), a menor entre ida e volta, como estimativa do cabo que corre em postes e
+dutos. As posições na tela vêm do desenho do documento de origem. A descrição de cada topologia lista os nós com o
+tipo: [J] derivação, [C] concentrador, [P] previsto, [PoP] ponto de presença, [A] adesão.
+
+| Id | Topologia | Nós | Enlaces | km de cabo |
+|---|---|---|---|---|
+| `gigacandanga` | GigaCandanga, Brasília (esquema 2020-11) | 101 (14 derivações) | 108 | 540,1 |
+| `metrogyn` | MetroGyn, Goiânia (2019-08) | 58 (12) | 61 | 116,9 |
+| `giganatal` | GigaNatal, Natal (2017-10) | 47 (14) | 49 | 85,7 |
+| `rederio` | RedeRio Metropolitana, Rio de Janeiro (2023) | 140 (2) | 149 | 424,3 |
+| `remep_fln` | REMEP-FLN, Florianópolis (2020-05) | 93 (24) | 110 | 278,9 |
+| `remessa_2017` | REMESSA, Salvador, topologia lógica (2017-03) | 55 (0) | 64 | 192,8 |
+| `redecomep_cwb` | Redecomep Curitiba (2020) | 33 (7) | 35 | 101,4 |
+| `poti_ruas` | POTI, Teresina | 31 (7) | 31 | 62,3 |
+
+As topologias antigas da POTI (V1 e V2) e o protótipo da REMESSA ganharam "(BETA)" no nome; os ids não mudaram, então
+casos que já as usam continuam reconhecidos.
+
+**Arquivos:** `launcher/web/js/presets.js`, `launcher/src/launcher/LauncherServer.java` e `launcher/snets-launcher.jar`.
+
+---
+
 
 <a id="parte-74"></a>
 ## Parte 74 — launcher 1.25.2: memória máxima do Java automática (3 GB com até 10 GB de RAM)
