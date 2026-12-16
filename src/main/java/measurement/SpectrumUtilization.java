@@ -18,6 +18,9 @@ import simulationControl.resultManagers.SpectrumUtilizationResultManager;
  * @author Iallen
  */
 public class SpectrumUtilization extends Measurement {
+
+    /** Parte 76: the value Java computed before detachMesh() existed, so older save states stay readable. */
+    private static final long serialVersionUID = -7764917304107441470L;
     public final static String SEP = "-";
 
     private Mesh mesh;
@@ -381,6 +384,19 @@ public class SpectrumUtilization extends Measurement {
         }
     }
 
+    /**
+     * Parte 76: the simulation finished; the network is no longer read. Only with the arrays of Parte 57 (the default),
+     * which give the number of links that getUtilizationPerSlot needs; otherwise the mesh is kept.
+     */
+    public void detachMesh() {
+        if (fastState > 0 && fastLink != null) mesh = null;
+    }
+
+    /** Parte 76: the rows of SlotUtilization.csv were already written; the per-slot counters can go. */
+    public void releaseSlotCounters() {
+        freePerLinkCoreSlot = null;
+    }
+
     private static String compact(double v) {
         if (v <= 0.0) return "0";
         if (v >= 1.0) return "1";
@@ -444,7 +460,8 @@ public class SpectrumUtilization extends Measurement {
      * @return double
      */
     public double getUtilizationPerSlot(int Slot) {
-        double desUt = (double) desUtilizationPerSlot[Slot - 1] / ((double) this.numberObservations * mesh.getLinkList().size() * maxCoresByLinks);
+        final int links = mesh != null ? mesh.getLinkList().size() : fastLink.length; // Parte 76: mesh released
+        double desUt = (double) desUtilizationPerSlot[Slot - 1] / ((double) this.numberObservations * links * maxCoresByLinks);
 
         return 1 - desUt;
     }

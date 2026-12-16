@@ -35,6 +35,8 @@ import util.IntersectionFreeSpectrum;
  * cores (G3) away from the QChs. In the 7-core metro test this concentrates the load in the 3 non-adjacent cores and
  * the classical crosstalk (XTO) grows, so it is not the default.</li>
  * </ul>
+ * <p>Parte 77: others.variables.qchAwareReserve (slots, default 0) and qchAwareReserveMode ("soft" default, or
+ * "hard") keep clear, in the adjacent cores, the slots where the next QChs of each link go (growth reserve).</p>
  * <p>Without a QKD core all classical cores are non-adjacent (multi-core qABNE). The cost is O(cores x slots) per
  * call (prefix sums of the free slots and of the QCh slots).</p>
  */
@@ -57,6 +59,18 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
     private boolean[] adjacentToQkd = new boolean[0];
     /** others.variables.qchAwareMode: "rr" (default), "rr1" (one core per call) or "groups". */
     private String mode = "rr";
+    /**
+     * Parte 77: others.variables.qchAwareReserve = number of slots of the QKD core, after the QChs of each link of the
+     * route on their growth side (where the next QCh goes), that the adjacent cores also keep clear (default 0 = off,
+     * same behaviour as Parte 71). Modes "rr" and "rr1" only.
+     */
+    private int reserve;
+    /**
+     * Parte 77: others.variables.qchAwareReserveMode: "soft" (default) = the reserved slots are the last choice before
+     * a band overlapping active QChs, so no classical circuit is refused because of the reserve; "hard" = the adjacent
+     * cores never use the reserved slots.
+     */
+    private boolean hardReserve;
 
     @Override
     public boolean assignCoreAndSpectrum(int numberOfSlots, Circuit circuit, ControlPlane cp) {
@@ -122,6 +136,7 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
         final int guardBand = circuit.getGuardBand();
         final int n = circuit.getRoute().getLink(0).getCore(c0).getNumOfSlots();
         int[] occ = null;
+        int[] res = null;
         int side = qchSide;
         int[] band = null;
         if (!adjacentToQkd[c0]) {
@@ -130,9 +145,17 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
         } else {
             occ = qchMask(circuit, n);
             if (side == 0) side = occupiedCentroidLow(occ, n) ? 1 : -1;
-            band = adjacentBand(circuit, c0, guardBand, occ, k, n, side, true);
+            res = reserveMask(circuit, n, side);
+            band = adjacentBand(circuit, c0, guardBand, occ, res, k, n, side, true, true);
             if (band != null) return done(circuit, c0, band);
-            if ("rr1".equals(mode)) return done(circuit, c0, adjacentBand(circuit, c0, guardBand, occ, k, n, side, false));
+            if ("rr1".equals(mode)) {
+                // Parte 77: soft reserve: the reserved slots before a band overlapping the QChs
+                if (res != null && !hardReserve) {
+                    band = adjacentBand(circuit, c0, guardBand, occ, res, k, n, side, true, false);
+                    if (band != null) return done(circuit, c0, band);
+                }
+                return done(circuit, c0, adjacentBand(circuit, c0, guardBand, occ, res, k, n, side, false, hardReserve));
+            }
         }
         for (int i = 1; i < all.length; i++) {
             int c = all[(turn + i) % all.length];
@@ -143,25 +166,86 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
         if (occ == null) {
             occ = qchMask(circuit, n);
             if (side == 0) side = occupiedCentroidLow(occ, n) ? 1 : -1;
+            res = reserveMask(circuit, n, side);
         }
-        for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < all.length; i++) {
+            int c = all[(turn + i) % all.length];
+            if (!adjacentToQkd[c] || c == c0) continue;
+            band = adjacentBand(circuit, c, guardBand, occ, res, k, n, side, true, true);
+            if (band != null) return done(circuit, c, band);
+        }
+        // Parte 77: soft reserve: every adjacent core, now allowed to use the reserved slots (still away from the QChs)
+        if (res != null && !hardReserve) {
             for (int i = 0; i < all.length; i++) {
                 int c = all[(turn + i) % all.length];
-                if (!adjacentToQkd[c] || (pass == 0 && c == c0)) continue;
-                band = adjacentBand(circuit, c, guardBand, occ, k, n, side, pass == 0);
+                if (!adjacentToQkd[c]) continue;
+                band = adjacentBand(circuit, c, guardBand, occ, res, k, n, side, true, false);
                 if (band != null) return done(circuit, c, band);
             }
         }
+        for (int i = 0; i < all.length; i++) {
+            int c = all[(turn + i) % all.length];
+            if (!adjacentToQkd[c]) continue;
+            band = adjacentBand(circuit, c, guardBand, occ, res, k, n, side, false, hardReserve);
+            if (band != null) return done(circuit, c, band);
+        }
         return done(circuit, c0, null);
+    }
+
+    /**
+     * Parte 77: prefix sums (index 0..n) of the reserved slots: on each link of the route, the first {@code reserve}
+     * slots of the QKD core still free for QChs, on the growth side of the QChs (side +1: from slot 1 up, as the QCh
+     * first fit; side -1: from slot n down). Null when the reserve is off.
+     */
+    private int[] reserveMask(Circuit circuit, int n, int side) {
+        if (reserve <= 0 || qkdCoreId < 0) return null;
+        int[] r = new int[n + 2];
+        for (Link link : circuit.getRoute().getLinkList()) {
+            Core q = link.getCore(qkdCoreId);
+            if (q == null) continue;
+            int m = Math.min(n, q.getNumOfSlots());
+            List<int[]> free = q.getFreeSpectrumBandsForQKD(0);
+            int left = reserve;
+            if (side >= 0) {
+                for (int i = 0; i < free.size() && left > 0; i++) {
+                    int[] b = free.get(i);
+                    for (int s = Math.max(1, b[0]); s <= Math.min(m, b[1]) && left > 0; s++, left--) r[s] = 1;
+                }
+            } else {
+                for (int i = free.size() - 1; i >= 0 && left > 0; i--) {
+                    int[] b = free.get(i);
+                    for (int s = Math.min(m, b[1]); s >= Math.max(1, b[0]) && left > 0; s--, left--) r[s] = 1;
+                }
+            }
+        }
+        for (int s = 1; s <= n + 1; s++) r[s] += r[s - 1];
+        return r;
     }
 
     private int abneRule(int core) {
         return core == centralCoreId ? 0 : (core % 2 == 0 ? 2 : 1);
     }
 
-    private int[] adjacentBand(Circuit circuit, int core, int guardBand, int[] occ, int k, int n, int side, boolean avoid) {
+    /**
+     * A band of an adjacent core: {@code avoid} keeps it off the QCh slots of the route; Parte 77: {@code avoidReserve}
+     * also keeps it off the reserved slots ({@code res} null = no reserve, same as Parte 71).
+     */
+    private int[] adjacentBand(Circuit circuit, int core, int guardBand, int[] occ, int[] res, int k, int n, int side,
+            boolean avoid, boolean avoidReserve) {
         int[] free = freeMask(IntersectionFreeSpectrum.merge(circuit.getRoute(), guardBand, core), n);
+        if (res != null && avoidReserve) free = withoutReserved(free, res, n);
         return core == centralCoreId ? fromMiddle(free, occ, k, n, side, avoid) : fromEdge(free, occ, k, n, side, avoid);
+    }
+
+    /** Parte 77: the free-slot prefix sums with the reserved slots taken out (as if they were occupied). */
+    private static int[] withoutReserved(int[] free, int[] res, int n) {
+        int[] f = new int[n + 2];
+        for (int s = 1; s <= n + 1; s++) {
+            int isFree = free[s] - free[s - 1];
+            int isRes = res[s] - res[s - 1];
+            f[s] = f[s - 1] + (isFree > 0 && isRes == 0 ? 1 : 0);
+        }
+        return f;
     }
 
     private static int indexOf(int[] a, int v) {
@@ -297,6 +381,17 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
         if (mesh != null && mesh.getOthersConfig() != null && mesh.getOthersConfig().getVariables() != null) {
             String m = mesh.getOthersConfig().getVariables().get("qchAwareMode");
             if (m != null && !m.trim().isEmpty()) mode = m.trim().toLowerCase();
+            // Parte 77: reserve of slots for the next QChs
+            String r = mesh.getOthersConfig().getVariables().get("qchAwareReserve");
+            if (r != null && !r.trim().isEmpty()) {
+                try {
+                    reserve = Math.max(0, (int) Math.round(Double.parseDouble(r.trim())));
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("others.variables.qchAwareReserve must be a number: " + r);
+                }
+            }
+            String rm = mesh.getOthersConfig().getVariables().get("qchAwareReserveMode");
+            hardReserve = rm != null && "hard".equals(rm.trim().toLowerCase());
         }
         if (mesh instanceof QKDMesh && qkdCoreId >= 0) {
             QKDNetworkParameters np = ((QKDMesh) mesh).getQkdNetworkParameters();

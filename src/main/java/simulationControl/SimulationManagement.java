@@ -56,9 +56,51 @@ public class SimulationManagement {
         return mainMeasuremens;
     }
 
+    /**
+     * Parte 76: the simulations are created on demand, when a thread is about to run them, and released as soon as
+     * they finish (only their results are kept). Before, the 105 to 150 simulations of a case were created at the
+     * start, each with its own network and request generators, and all of them stayed in memory until the end: in a
+     * network of 101 nodes (GigaCandanga, 37 410 generators per simulation) that took 1.4 GB before the first request,
+     * and the 3 GB heap ran out. Each simulation keeps its own seeds, so the results do not change.
+     */
+    private Util util;
+    private Mesh baseMesh;
+    private final Object creationLock = new Object();
+    private QKDMetricsSnapshot[][] qkdSnapshots;
+    private qkd.metrics.BlockingDetailRecorder.Snapshot[][] blockingSnaps;
+    private simulator.AlgorithmCostRecorder[][] costRecorders;
+    private volatile boolean allQkd = true;
+    private volatile boolean allBlocking = true;
+    private volatile boolean anySpectrumUtilization = false;
+    private java.io.File[][] slotBlockingParts;
+    private java.io.File[][] channelSlotParts;
+    private java.io.File[][] slotUtilizationParts;
+    private int slotUtilizationSlots;
+
     public SimulationManagement(SimulationRequest simulationRequest) {
         this.simulationRequest = simulationRequest;
-        this.simulations = createAllSimulations(simulationRequest);
+        this.util = newUtil(simulationRequest);
+        this.baseMesh = createBaseMesh(simulationRequest, util);
+        final SimulationConfig sc = simulationRequest.getSimulationConfig();
+        this.simulations = new ArrayList<List<Simulation>>();
+        for (int lp = 0; lp < sc.getLoadPoints(); lp++) {
+            List<Simulation> row = new ArrayList<Simulation>();
+            for (int rep = 0; rep < sc.getReplications(); rep++) row.add(null);
+            simulations.add(row);
+        }
+        final int lps = sc.getLoadPoints(), reps = sc.getReplications();
+        qkdSnapshots = new QKDMetricsSnapshot[lps][reps];
+        blockingSnaps = new qkd.metrics.BlockingDetailRecorder.Snapshot[lps][reps];
+        costRecorders = new simulator.AlgorithmCostRecorder[lps][reps];
+        slotBlockingParts = new java.io.File[lps][reps];
+        channelSlotParts = new java.io.File[lps][reps];
+        slotUtilizationParts = new java.io.File[lps][reps];
+        if (lps > 0 && reps > 0) {
+            // the first simulation is created now, as before, because util.pairs comes from its network
+            Simulation first = createSimulation(simulationRequest, util, baseMesh, 0, 0);
+            simulations.get(0).set(0, first);
+            util.pairs.addAll(first.getMesh().getPairList());
+        }
         this.done = 0;
         this.numOfSimulations = 0;
         this.mainMeasuremens = new ArrayList<List<Measurements>>();
@@ -77,29 +119,9 @@ public class SimulationManagement {
     public static List<List<Simulation>> createAllSimulations(
             SimulationRequest simulationRequest) {
 
-        Util util = new Util();
-        String separator = System.getProperty("file.separator");
-        String projectPath = simulationRequest.getPath()
-                + separator + simulationRequest.getName();
-        util.projectPath = projectPath;
-
-        NetworkConfig networkConfig = simulationRequest.getNetworkConfig();
+        Util util = newUtil(simulationRequest);
+        Mesh baseMesh = createBaseMesh(simulationRequest, util);
         SimulationConfig simulationConfig = simulationRequest.getSimulationConfig();
-        TrafficConfig trafficConfig = simulationRequest.getTrafficConfig();
-        PhysicalLayerConfig physicalLayerConfig =
-                simulationRequest.getPhysicalLayerConfig();
-        OthersConfig othersConfig = simulationRequest.getOthersConfig();
-
-        System.out.println("Calculating the modulations transmission ranges");
-
-        Mesh baseMesh = QKDMeshFactory.create(
-                networkConfig,
-                trafficConfig,
-                physicalLayerConfig,
-                othersConfig,
-                null,
-                util,
-                simulationConfig);
 
         List<List<Simulation>> simulations =
                 new ArrayList<List<Simulation>>();
@@ -113,38 +135,7 @@ public class SimulationManagement {
             for (int replication = 0;
                     replication < simulationConfig.getReplications();
                     replication++) {
-
-                Mesh mesh = QKDMeshFactory.create(
-                        networkConfig,
-                        trafficConfig,
-                        physicalLayerConfig,
-                        othersConfig,
-                        baseMesh.getModTrDistance(),
-                        util,
-                        simulationConfig,
-                        loadPoint,
-                        replication);
-
-                incArrivedRate(mesh.getPairList(), loadPoint);
-
-                Simulation simulation = new Simulation(
-                        simulationConfig,
-                        mesh,
-                        loadPoint,
-                        replication,
-                        util);
-                // Parte 66: event trace for the simulation viewer (only the chosen load point and replication)
-                final simulationControl.parsers.SimulationConfig.Trace trace = simulationConfig.getTrace();
-                if (trace != null && trace.isEnabled() && trace.getLoadPoint() == loadPoint
-                        && trace.getReplication() == replication) {
-                    simulation.setTracer(new simulator.SimulationTracer(
-                            new java.io.File(simulationRequest.getPath(), simulationRequest.getName()),
-                            simulationRequest.getName(), loadPoint, replication,
-                            trace.getFirstRequest(), trace.getMaxRequests(),
-                            trace.isInternalAttempts(), trace.getMaxAttemptsPerRequest()));
-                }
-
-                replications.add(simulation);
+                replications.add(createSimulation(simulationRequest, util, baseMesh, loadPoint, replication));
             }
 
             simulations.add(replications);
@@ -152,6 +143,86 @@ public class SimulationManagement {
 
         util.pairs.addAll(simulations.get(0).get(0).getMesh().getPairList());
         return simulations;
+    }
+
+    /** Parte 76: the Util shared by the simulations of a request. */
+    private static Util newUtil(SimulationRequest simulationRequest) {
+        Util util = new Util();
+        String separator = System.getProperty("file.separator");
+        util.projectPath = simulationRequest.getPath()
+                + separator + simulationRequest.getName();
+        return util;
+    }
+
+    /** Parte 76: the network used to compute the transmission ranges of the modulations (shared by all). */
+    private static Mesh createBaseMesh(SimulationRequest simulationRequest, Util util) {
+        System.out.println("Calculating the modulations transmission ranges");
+        return QKDMeshFactory.create(
+                simulationRequest.getNetworkConfig(),
+                simulationRequest.getTrafficConfig(),
+                simulationRequest.getPhysicalLayerConfig(),
+                simulationRequest.getOthersConfig(),
+                null,
+                util,
+                simulationRequest.getSimulationConfig());
+    }
+
+    /** Parte 76: one simulation (network, generators and tracer) of a load point and replication. */
+    private static Simulation createSimulation(SimulationRequest simulationRequest, Util util, Mesh baseMesh,
+            int loadPoint, int replication) {
+        NetworkConfig networkConfig = simulationRequest.getNetworkConfig();
+        SimulationConfig simulationConfig = simulationRequest.getSimulationConfig();
+        TrafficConfig trafficConfig = simulationRequest.getTrafficConfig();
+        PhysicalLayerConfig physicalLayerConfig =
+                simulationRequest.getPhysicalLayerConfig();
+        OthersConfig othersConfig = simulationRequest.getOthersConfig();
+
+        Mesh mesh = QKDMeshFactory.create(
+                networkConfig,
+                trafficConfig,
+                physicalLayerConfig,
+                othersConfig,
+                baseMesh.getModTrDistance(),
+                util,
+                simulationConfig,
+                loadPoint,
+                replication);
+
+        incArrivedRate(mesh.getPairList(), loadPoint);
+
+        Simulation simulation = new Simulation(
+                simulationConfig,
+                mesh,
+                loadPoint,
+                replication,
+                util);
+        // Parte 66: event trace for the simulation viewer (only the chosen load point and replication)
+        final simulationControl.parsers.SimulationConfig.Trace trace = simulationConfig.getTrace();
+        if (trace != null && trace.isEnabled() && trace.getLoadPoint() == loadPoint
+                && trace.getReplication() == replication) {
+            simulation.setTracer(new simulator.SimulationTracer(
+                    new java.io.File(simulationRequest.getPath(), simulationRequest.getName()),
+                    simulationRequest.getName(), loadPoint, replication,
+                    trace.getFirstRequest(), trace.getMaxRequests(),
+                    trace.isInternalAttempts(), trace.getMaxAttemptsPerRequest()));
+        }
+        return simulation;
+    }
+
+    /** Parte 76: the simulation of a load point and replication, created now if it does not exist yet. */
+    private Simulation simulationFor(int loadPoint, int replication) {
+        synchronized (simulations) {
+            Simulation s = simulations.get(loadPoint).get(replication);
+            if (s != null) return s;
+        }
+        Simulation created;
+        synchronized (creationLock) {
+            created = createSimulation(simulationRequest, util, baseMesh, loadPoint, replication);
+        }
+        synchronized (simulations) {
+            simulations.get(loadPoint).set(replication, created);
+        }
+        return created;
     }
 
     private static void incArrivedRate(Vector<Pair> pairs, int mult) {
@@ -173,31 +244,37 @@ public class SimulationManagement {
         // Parte 45: save states (simulation.saveState). Parte 52: on unless "enabled": false
         final simulator.SaveStateStore saveStates = simulator.SaveStateStore.forRequest(simulationRequest);
         this.saveStates = saveStates;
-        if (saveStates != null) saveStates.begin(simulations, simulationRequest.getSimulationConfig().getRequests());
+        final int loadPoints = simulations.size();
+        final int replications = loadPoints == 0 ? 0 : simulations.get(0).size();
+        if (saveStates != null) saveStates.begin(loadPoints, replications, simulationRequest.getSimulationConfig().getRequests());
 
         // Parte 54 (desempenho): with more than one thread, the simulations of the highest load points (the slowest)
         // are started first, so the last ones to finish are short and the threads are not left idle at the end of the
         // run. Each simulation is independent and keeps its own seed, so the results do not change. With one thread
         // the original order is kept.
-        final List<List<Simulation>> order = new java.util.ArrayList<List<Simulation>>(simulations);
+        final List<Integer> order = new java.util.ArrayList<Integer>();
+        for (int lp = 0; lp < loadPoints; lp++) order.add(lp);
         if (simulationRequest.getSimulationConfig().getThreads() > 1 && simulator.PerfChecks.ENABLED) {
             java.util.Collections.reverse(order);
         }
-        for (List<Simulation> loadPoint : order) {
-            for (int index = 0; index < loadPoint.size(); index++) {
+        for (final int lp : order) {
+            for (int index = 0; index < replications; index++) {
+                final int rep = index;
                 final simulator.SaveStateStore.State state = saveStates == null ? null
-                        : saveStates.load(loadPoint.get(index).getLoadPoint(), loadPoint.get(index).getReplication(),
-                                loadPoint.get(index).getUtil());
+                        : saveStates.load(lp, rep, util);
                 if (state != null) {
-                    loadPoint.set(index, state.getSimulation());
+                    synchronized (simulations) {
+                        simulations.get(lp).set(rep, state.getSimulation());
+                    }
                     System.out.println("Save state: carga " + state.getSimulation().getLoadPoint() + ", replicacao "
                             + state.getSimulation().getReplication() + (state.isFinished() ? " ja concluida"
                             : " retomada do ponto salvo"));
                 }
-                final Simulation replication = loadPoint.get(index);
                 if (state != null && state.isFinished()) {
-                    mainMeasuremens.get(replication.getLoadPoint()).set(replication.getReplication(),
-                            replication.getMeasurements());
+                    final Simulation finishedSim = state.getSimulation();
+                    mainMeasuremens.get(finishedSim.getLoadPoint()).set(finishedSim.getReplication(),
+                            finishedSim.getMeasurements());
+                    retire(finishedSim); // Parte 76
                     synchronized (SimulationManagement.this) {
                         done++;
                     }
@@ -215,6 +292,7 @@ public class SimulationManagement {
                             return;
                         }
                         try {
+                            final Simulation replication = simulationFor(lp, rep); // Parte 76: created on demand
                             Simulator simulator = new Simulator(replication);
                             simulator.setSaveStates(saveStates);
 
@@ -227,6 +305,7 @@ public class SimulationManagement {
                                 replication.getCostRecorder().setWallNanos(System.nanoTime() - wall0);
                             }
                             if (replication.getTracer() != null) replication.getTracer().simulationFinished(); // Parte 66
+                            retire(replication); // Parte 76
 
                             int finished;
                             synchronized (SimulationManagement.this) {
@@ -305,6 +384,138 @@ public class SimulationManagement {
         simulationProgressListener.onSimulationFinished();
     }
 
+    /**
+     * Parte 76: a simulation finished (run now or read from a finished save state). Keeps what the result files need
+     * (QKD metrics, blocking details, algorithm cost) and writes its rows of SlotBlocking, QKDChannelSlotBlocking and
+     * SlotUtilization to temporary files, in the same format as before; then releases the simulation and its network.
+     * The per-slot counters (links x cores x slots per cause) were the largest part of a finished simulation.
+     */
+    private void retire(Simulation sim) {
+        final int lp = sim.getLoadPoint();
+        final int rep = sim.getReplication();
+        final SimulationConfig.Metrics active = simulationRequest.getSimulationConfig().getActiveMetrics();
+        final Object cp = sim.getControlPlane();
+        if (cp instanceof QKDControlPlane) {
+            qkdSnapshots[lp][rep] = ((QKDControlPlane) cp).snapshotQkdMetrics(lp, rep);
+        } else {
+            allQkd = false;
+        }
+        costRecorders[lp][rep] = sim.getCostRecorder();
+        qkd.metrics.BlockingDetailRecorder.Snapshot snap = null;
+        if (cp instanceof QKDControlPlane) snap = ((QKDControlPlane) cp).snapshotBlockingDetails();
+        else if (cp instanceof qkd.metrics.ObservedClassicalControlPlane) snap = ((qkd.metrics.ObservedClassicalControlPlane) cp).snapshotBlockingDetails();
+        else allBlocking = false;
+        if (snap != null) {
+            if (active.BlockingProbability && active.SlotBlocking) {
+                List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> one = oneHot(snap, lp, rep);
+                slotBlockingParts[lp][rep] = part("SlotBlocking", qkd.metrics.BlockingDetailRecorder.toSlotCsv(one));
+                channelSlotParts[lp][rep] = part("QKDChannelSlotBlocking", qkd.metrics.BlockingDetailRecorder.toChannelSlotCsv(one));
+            }
+            snap.slotAttempts = null;
+            snap.slotBlocked.clear();
+            snap.chSlotAttempts = null;
+            snap.chSlotBlocked.clear();
+            blockingSnaps[lp][rep] = snap;
+        }
+        final Measurements ms = sim.getMeasurements();
+        if (ms != null) {
+            if (active.SpectrumUtilization && active.SlotUtilization) {
+                for (measurement.Measurement m : ms.getMetrics()) {
+                    if (!(m instanceof measurement.SpectrumUtilization)) continue;
+                    measurement.SpectrumUtilization su = (measurement.SpectrumUtilization) m;
+                    anySpectrumUtilization = true;
+                    synchronized (this) {
+                        slotUtilizationSlots = Math.max(slotUtilizationSlots, su.getMaxSlotsByLinks());
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    su.appendSlotUtilizationRows(sb, su.getMaxSlotsByLinks());
+                    slotUtilizationParts[lp][rep] = part("SlotUtilization", sb.length() == 0 ? null : sb.toString());
+                    su.releaseSlotCounters();
+                }
+            }
+            ms.releaseMesh();
+        }
+        synchronized (simulations) {
+            simulations.get(lp).set(rep, null);
+        }
+    }
+
+    /** Parte 76: a list with the shape of the run and only this simulation's snapshot (the rows keep lp and rep). */
+    private List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> oneHot(qkd.metrics.BlockingDetailRecorder.Snapshot snap,
+            int lp, int rep) {
+        List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> one =
+                new ArrayList<List<qkd.metrics.BlockingDetailRecorder.Snapshot>>(simulations.size());
+        for (int l = 0; l < simulations.size(); l++) {
+            List<qkd.metrics.BlockingDetailRecorder.Snapshot> row =
+                    new ArrayList<qkd.metrics.BlockingDetailRecorder.Snapshot>(simulations.get(l).size());
+            for (int r = 0; r < simulations.get(l).size(); r++) row.add(l == lp && r == rep ? snap : null);
+            one.add(row);
+        }
+        return one;
+    }
+
+    /** Parte 76: writes one simulation's piece of a CSV to a temporary file (null when there is nothing). */
+    private static java.io.File part(String name, String text) {
+        if (text == null) return null;
+        try {
+            java.io.File f = java.io.File.createTempFile("snets-" + name + "-part-", ".csv");
+            f.deleteOnExit();
+            try (java.io.Writer w = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
+                    new java.io.FileOutputStream(f), java.nio.charset.StandardCharsets.UTF_8), 1 << 16)) {
+                w.write(text);
+            }
+            return f;
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("cannot write a piece of " + name + ": " + e, e);
+        }
+    }
+
+    /**
+     * Parte 76: joins the pieces in load point and replication order into one spooled CSV (Parte 73). With
+     * {@code header} null, the first piece keeps its header line and the others lose theirs.
+     */
+    private String joinParts(String name, final java.io.File[][] parts, final String header) {
+        return CsvSpool.spool(name, new CsvSpool.Source() {
+            @Override
+            public boolean write(java.io.Writer w) throws java.io.IOException {
+                boolean any = false;
+                if (header != null) {
+                    w.write(header);
+                    any = true;
+                }
+                for (int lp = 0; lp < parts.length; lp++) {
+                    for (int rep = 0; rep < parts[lp].length; rep++) {
+                        java.io.File f = parts[lp][rep];
+                        if (f == null) continue;
+                        try (java.io.Reader in = new java.io.BufferedReader(new java.io.InputStreamReader(
+                                new java.io.FileInputStream(f), java.nio.charset.StandardCharsets.UTF_8), 1 << 16)) {
+                            boolean skip = header == null && any;
+                            char[] buf = new char[1 << 16];
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                int from = 0;
+                                if (skip) {
+                                    while (from < n && buf[from] != '\n') from++;
+                                    if (from < n) {
+                                        from++;
+                                        skip = false;
+                                    } else {
+                                        continue;
+                                    }
+                                }
+                                w.write(buf, from, n - from);
+                            }
+                        }
+                        f.delete();
+                        parts[lp][rep] = null;
+                        any = true;
+                    }
+                }
+                return any;
+            }
+        });
+    }
+
     private interface QkdValue { double of(QKDMetricsSnapshot m); }
 
     /**
@@ -313,35 +524,13 @@ public class SimulationManagement {
      * QChs and PIChs included), i.e. the time average sampled at each arrival, like SpectrumUtilization.
      */
     private String buildSlotUtilizationCsv() {
-        List<measurement.SpectrumUtilization> all = new ArrayList<measurement.SpectrumUtilization>();
-        for (List<Measurements> lp : mainMeasuremens) {
-            for (Measurements ms : lp) {
-                if (ms == null) continue;
-                for (measurement.Measurement m : ms.getMetrics()) {
-                    if (m instanceof measurement.SpectrumUtilization) all.add((measurement.SpectrumUtilization) m);
-                }
-            }
-        }
-        if (all.isEmpty()) return null;
-        int maxSlots = 0;
-        for (measurement.SpectrumUtilization su : all) maxSlots = Math.max(maxSlots, su.getMaxSlotsByLinks());
-        final int slots = maxSlots;
-        // Parte 73: written in pieces to a temporary file (one replication at a time), not as one String
-        return CsvSpool.spool("SlotUtilization", new CsvSpool.Source() {
-            @Override
-            public boolean write(java.io.Writer w) throws java.io.IOException {
-                StringBuilder sb = new StringBuilder();
-                sb.append("Metrics,LoadPoint,Link,Core,Replication");
-                for (int s = 1; s <= slots; s++) sb.append(',').append(s);
-                sb.append('\n');
-                for (measurement.SpectrumUtilization su : all) {
-                    su.appendSlotUtilizationRows(sb, slots);
-                    w.append(sb);
-                    sb.setLength(0);
-                }
-                return true;
-            }
-        });
+        // Parte 76: the rows of each simulation were written to a piece when it finished
+        if (!anySpectrumUtilization) return null;
+        StringBuilder sb = new StringBuilder();
+        sb.append("Metrics,LoadPoint,Link,Core,Replication");
+        for (int s = 1; s <= slotUtilizationSlots; s++) sb.append(',').append(s);
+        sb.append('\n');
+        return joinParts("SlotUtilization", slotUtilizationParts, sb.toString());
     }
 
     /**
@@ -400,7 +589,7 @@ public class SimulationManagement {
         List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps = blockingSnapshots();
         if (snaps == null) return null;
         try {
-            return slots ? spoolPerSimulation("QKDChannelSlotBlocking", snaps, true) // Parte 73
+            return slots ? joinParts("QKDChannelSlotBlocking", channelSlotParts, null) // Parte 76: pieces
                     : qkd.metrics.BlockingDetailRecorder.toChannelCsv(snaps);
         } catch (RuntimeException e) {
             e.printStackTrace();
@@ -413,7 +602,7 @@ public class SimulationManagement {
         List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps = blockingSnapshots();
         if (snaps == null) return null;
         try {
-            return spoolPerSimulation("SlotBlocking", snaps, false); // Parte 73
+            return joinParts("SlotBlocking", slotBlockingParts, null); // Parte 76: pieces written at the end of each simulation
         } catch (RuntimeException e) {
             e.printStackTrace();
             return null;
@@ -424,27 +613,14 @@ public class SimulationManagement {
 
     private List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> blockingSnapshots() {
         if (blockingSnapshotsCache != null) return blockingSnapshotsCache;
+        // Parte 76: the snapshots were taken when each simulation finished (without the per-slot counters)
+        if (!allBlocking) return null;
         List<List<qkd.metrics.BlockingDetailRecorder.Snapshot>> snaps =
                 new ArrayList<List<qkd.metrics.BlockingDetailRecorder.Snapshot>>();
-        for (List<Simulation> load : simulations) {
-            for (Simulation sim : load) {
-                Object cp = sim == null ? null : sim.getControlPlane();
-                if (!(cp instanceof QKDControlPlane) && !(cp instanceof qkd.metrics.ObservedClassicalControlPlane)) return null;
-            }
-        }
-        for (List<Simulation> load : simulations) {
+        for (int lp = 0; lp < blockingSnaps.length; lp++) {
             List<qkd.metrics.BlockingDetailRecorder.Snapshot> row =
                     new ArrayList<qkd.metrics.BlockingDetailRecorder.Snapshot>();
-            for (int i = 0; i < load.size(); i++) {
-                Object cp = load.get(i).getControlPlane();
-                if (cp instanceof QKDControlPlane) row.add(((QKDControlPlane) cp).snapshotBlockingDetails());
-                else row.add(((qkd.metrics.ObservedClassicalControlPlane) cp).snapshotBlockingDetails());
-                // Parte 73: this is the last use of the simulation (QKDStatistics, AlgorithmCost and QKDMetrics were
-                // built before; SlotUtilization uses mainMeasuremens). Releasing it here lets the network, the
-                // circuits and the original counters be collected while the copies are made: before, the copies of
-                // the 150 simulations of a POTI case were added on top of the 150 simulations and the 2 GB heap ran out.
-                load.set(i, null);
-            }
+            for (int rep = 0; rep < blockingSnaps[lp].length; rep++) row.add(blockingSnaps[lp][rep]);
             snaps.add(row);
         }
         blockingSnapshotsCache = snaps;
@@ -467,12 +643,10 @@ public class SimulationManagement {
     private String buildQkdMetricsCsv() {
         List<List<QKDMetricsSnapshot>> snaps = new ArrayList<List<QKDMetricsSnapshot>>();
         int reps = 0;
-        for (List<Simulation> load : simulations) {
+        if (!allQkd) return null; // Parte 76: snapshots taken when each simulation finished
+        for (int lp = 0; lp < qkdSnapshots.length; lp++) {
             List<QKDMetricsSnapshot> row = new ArrayList<QKDMetricsSnapshot>();
-            for (Simulation sim : load) {
-                if (!(sim.getControlPlane() instanceof QKDControlPlane)) return null;
-                row.add(((QKDControlPlane) sim.getControlPlane()).snapshotQkdMetrics(sim.getLoadPoint(), sim.getReplication()));
-            }
+            for (int rep = 0; rep < qkdSnapshots[lp].length; rep++) row.add(qkdSnapshots[lp][rep]);
             reps = Math.max(reps, row.size());
             snaps.add(row);
         }
@@ -586,11 +760,11 @@ public class SimulationManagement {
         StringBuilder sb = new StringBuilder(simulator.AlgorithmCostRecorder.header());
         boolean any = false;
         long requests = simulationRequest.getSimulationConfig().getRequests();
-        for (List<Simulation> load : simulations) {
-            for (Simulation sim : load) {
-                if (sim.getCostRecorder() == null) continue;
+        for (int lp = 0; lp < costRecorders.length; lp++) { // Parte 76
+            for (int rep = 0; rep < costRecorders[lp].length; rep++) {
+                if (costRecorders[lp][rep] == null) continue;
                 any = true;
-                sb.append(sim.getCostRecorder().rows(sim.getLoadPoint(), sim.getReplication(), requests));
+                sb.append(costRecorders[lp][rep].rows(lp, rep, requests));
             }
         }
         return any ? sb.toString() : null;
@@ -607,12 +781,11 @@ public class SimulationManagement {
                 + "MeanAdmissionQBER,MaximumAdmissionQBER,MaximumAdmissionPXT_W,"
                 + "QKDAcceptanceRatio,QKDBlockingProbability,MeanActiveQChs,MeanActiveQTRxPairs,"
                 + "MeanActiveQKDSessions,QTND_km,WarmupArrivals\n");
-        for (List<Simulation> load : simulations) {
-            for (Simulation sim : load) {
-                if (!(sim.getControlPlane() instanceof QKDControlPlane)) continue;
+        for (int lp = 0; lp < qkdSnapshots.length; lp++) { // Parte 76
+            for (int rep = 0; rep < qkdSnapshots[lp].length; rep++) {
+                if (qkdSnapshots[lp][rep] == null) continue;
                 anyQkd = true;
-                QKDMetricsSnapshot m = ((QKDControlPlane)sim.getControlPlane())
-                        .snapshotQkdMetrics(sim.getLoadPoint(), sim.getReplication());
+                QKDMetricsSnapshot m = qkdSnapshots[lp][rep];
                 sb.append(m.loadPoint).append(',').append(m.replication).append(',')
                   .append(m.totalRequestAttempts).append(',').append(m.protectedAttempts).append(',').append(m.accepted).append(',')
                   .append(m.rejected).append(',').append(m.released).append(',')

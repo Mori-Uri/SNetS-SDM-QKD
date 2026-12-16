@@ -5,6 +5,8 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [77](#parte-77) | Parte 77 — QCh-Aware com reserva de crescimento para os próximos QChs |
+| [76](#parte-76) | Parte 76 — falta de memória em redes grandes: simulações criadas sob demanda e liberadas ao terminar |
 | [75](#parte-75) | Parte 75 — launcher 1.25.3: oito topologias metropolitanas brasileiras com km pelas ruas |
 | [74](#parte-74) | Parte 74 — launcher 1.25.2: memória máxima do Java automática (3 GB com até 10 GB de RAM) |
 | [73](#parte-73) | Parte 73 — falta de memória ao gravar os resultados de casos grandes (SlotBlocking e SlotUtilization) |
@@ -59,6 +61,67 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
 
 ---
+
+<a id="parte-77"></a>
+## Parte 77 — QCh-Aware com reserva de crescimento para os próximos QChs
+
+Nos resultados da Curitiba (Experimentos 2), o QCh-Aware reduziu o bloqueio por impacto nas sessões QKD ativas, mas o
+"SKR insuficiente" subiu (1,68 % → 4,18 % a 3 750 E, MMRDS): os núcleos vizinhos enchiam até encostar nos QChs e o
+próximo QCh de cada enlace não tinha slot livre de sobreposição. Duas variáveis novas em `others.variables`:
+
+- `qchAwareReserve`: número de slots do núcleo quântico, em cada enlace da rota, logo depois dos QChs no lado em que
+  eles crescem (com QCh first fit, os primeiros slots livres a partir do slot 1), que os núcleos vizinhos também
+  evitam. Padrão 0 = desligado, comportamento igual ao da Parte 71.
+- `qchAwareReserveMode`: `soft` (padrão) ou `hard`.
+  - `soft` (flexível): os slots reservados são a penúltima opção, antes de uma faixa sobreposta aos QChs ativos, então
+    nenhum circuito clássico é bloqueado por causa da reserva.
+  - `hard` (rígida): os núcleos vizinhos nunca usam os slots reservados.
+
+Vale nos modos `rr` (padrão) e `rr1`; o modo `groups` não usa a reserva.
+
+**Conferência.** Com a reserva em 0, o JAR novo dá CSVs idênticos byte a byte aos do JAR da Parte 76 (Curitiba,
+QCh-Aware + MMRDS). Os save states do JAR da Parte 76 continuam válidos.
+
+**Casos novos:** `SBRC_27 (Experimentos 2)/CURITIBA/qchaware_mmrds_q10_res1_flex`, `_res2_flex`, `_res3_flex` e
+`_res2_rig` (mesmas configurações do `qchaware_mmrds_q10`, só com a reserva).
+
+**Arquivos:** `src/main/java/qkd/algorithms/coreSpectrumAssignment/QChAware.java`,
+`src/main/java/simulator/SaveStateStore.java` e `simulations/SNetS-SDM-QKD.jar`.
+
+---
+
+
+<a id="parte-76"></a>
+## Parte 76 — falta de memória em redes grandes: simulações criadas sob demanda e liberadas ao terminar
+
+**Problema.** No caso GIGACANDANGA do SBRC_27 (Experimentos 2), com 101 nós, 15 cargas × 7 replicações e 10 threads, o
+Java ficou sem memória no meio da execução (`OutOfMemoryError: Java heap space`, save states sem gravar e o coletor de
+lixo travando). As 105 simulações eram criadas no início, cada uma com a sua rede e os seus geradores de requisição
+(37 410 geradores por simulação nessa rede), e todas ficavam na memória até o fim, junto com os contadores por slot
+(enlaces × núcleos × slots, por causa) de cada uma. Com só 3 000 requisições por simulação já eram 1,35 GB ocupados
+com 10 % do caso; na RedeRio (140 nós, 94 530 geradores) não caberia nos 3 GB.
+
+**Correção** (os resultados não mudam):
+
+- Cada simulação é criada quando uma thread vai rodá-la e liberada assim que termina. Ficam só os resultados: as
+  métricas, os resumos do QKD (QKDMetrics, QKDStatistics), os detalhes de bloqueio e o custo dos algoritmos.
+- As linhas de SlotBlocking, QKDChannelSlotBlocking e SlotUtilization de cada simulação são gravadas num arquivo
+  temporário quando ela termina e juntadas no fim, na mesma ordem e no mesmo formato.
+- Save states: os estados gravados pelos JARs das Partes 71 e 73 continuam valendo (o caso em andamento continua de
+  onde parou). `Measurements` e `SpectrumUtilization` ganharam o `serialVersionUID` que o Java já calculava.
+
+**Conferência.** Caso de 4 cargas × 3 replicações na GIGACANDANGA, JAR antigo × novo: 17 dos 18 CSVs iguais (alguns
+só com as linhas por par em outra ordem); em ConsumedEnergy muda só o último dígito de alguns valores, como entre duas
+execuções do mesmo JAR. Retomar com o JAR novo os save states de uma execução interrompida do antigo deu os mesmos
+resultados. Memória (3 GB, 15 × 7, 10 threads, 3 000 requisições): GIGACANDANGA com cerca de 300 MB ocupados durante a
+execução (antes 1,35 GB) e RedeRio concluída com pico de 2 GB, na gravação dos resultados.
+
+**Arquivos:** `src/main/java/simulationControl/SimulationManagement.java`, `src/main/java/simulator/SaveStateStore.java`,
+`src/main/java/measurement/Measurements.java`, `src/main/java/measurement/SpectrumUtilization.java` e
+`simulations/SNetS-SDM-QKD.jar`.
+
+---
+
 
 <a id="parte-75"></a>
 ## Parte 75 — launcher 1.25.3: oito topologias metropolitanas brasileiras com km pelas ruas

@@ -19,6 +19,9 @@ import java.io.Serializable;
  */
 public class Measurements implements Serializable {
 
+    /** Parte 76: the value Java computed before releaseMesh() existed, so older save states stay readable. */
+    private static final long serialVersionUID = 691146051022754720L;
+
 	/**
      * Minimum number of requests to be generated
      */
@@ -166,6 +169,19 @@ public class Measurements implements Serializable {
      */
     public int getReplication() {
         return this.replication;
+    }
+
+    /**
+     * Parte 76: called when the simulation has finished and its results were taken. Drops the references to the
+     * network (here and in SpectrumUtilization), so the mesh of a finished simulation can be collected while the
+     * other simulations run. The metrics keep their values.
+     */
+    public void releaseMesh() {
+        this.mesh = null;
+        if (metricsList == null) return;
+        for (Measurement m : metricsList) {
+            if (m instanceof SpectrumUtilization) ((SpectrumUtilization) m).detachMesh();
+        }
     }
 
     /**

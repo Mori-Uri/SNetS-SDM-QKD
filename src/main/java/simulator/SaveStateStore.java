@@ -185,15 +185,25 @@ public final class SaveStateStore {
 
     /** Called before the simulations start: every simulation is pending until a state is loaded or saved. */
     public synchronized void begin(List<List<Simulation>> simulations, double requests) {
+        final int loadPoints = simulations.size();
+        final int replications = loadPoints == 0 ? 0 : simulations.get(0).size();
+        begin(loadPoints, replications, requests);
+    }
+
+    /**
+     * Parte 76: the same, from the numbers of load points and replications (the simulations are created on demand,
+     * so they do not exist yet when the run begins).
+     */
+    public synchronized void begin(int loadPoints, int replications, double requests) {
         totalSimulations = 0;
-        for (List<Simulation> lp : simulations) {
-            for (Simulation s : lp) {
+        for (int lp = 0; lp < loadPoints; lp++) {
+            for (int rep = 0; rep < replications; rep++) {
                 totalSimulations++;
-                final String k = key(s.getLoadPoint(), s.getReplication());
+                final String k = key(lp, rep);
                 if (!progress.containsKey(k)) {
                     final Map<String, Object> e = new LinkedHashMap<String, Object>();
-                    e.put("loadPoint", s.getLoadPoint());
-                    e.put("replication", s.getReplication());
+                    e.put("loadPoint", lp);
+                    e.put("replication", rep);
                     e.put("state", "pending");
                     e.put("requests", 0.0);
                     progress.put(k, e);
@@ -337,6 +347,8 @@ public final class SaveStateStore {
      */
     private static final String[] COMPATIBLE_BUILDS = {
         "cc591d3a08311369a0f1efa99f0812e00eb872f6ab73cf3846dafe007861e056",
+        "7ac261849eab92e176a9ac84dce916764a6015ebcb35c397dc5e5ba4d252b763", // Parte 76: JAR da Parte 73
+        "ed3876dd41ebc533ccfd73d3467ef010b5d4f0c306339a3484f5050bdc22170e", // Parte 77: JAR da Parte 76
     };
     private final java.util.Set<String> compatibleHashes = new java.util.HashSet<String>();
     private final long intervalNanos;
