@@ -15,7 +15,9 @@ import qkd.network.QKDNetworkParameters;
 import util.IntersectionFreeSpectrum;
 
 /**
- * Parte 71: QCh-aware core and spectrum assignment ({@code coreAndSpectrumAssignment = "qchaware"}).
+ * QUASAR (QUAntum-aware Spatial And spectral Resource allocation): core and spectrum assignment aware of the
+ * quantum channels ({@code coreAndSpectrumAssignment = "quasar"}). Parte 71 created it as "qchaware"; Parte 78 renamed
+ * it to QUASAR and made the 1-slot soft growth reserve its default.
  *
  * <p>The goal is to avoid the classical candidates that would be rejected by the protection of the active quantum
  * channels (QKDExistingSessionImpactEvaluator): the inter-core crosstalk only reaches a QCh from the cores adjacent to
@@ -25,7 +27,13 @@ import util.IntersectionFreeSpectrum;
  * from the middle towards that side). The side comes from qchSlotPolicy (firstfit, lastfit, abne) or, for the other
  * policies, from where the QChs of the route are.</p>
  *
- * <p>others.variables.qchAwareMode:</p>
+ * <p>Names (Parte 78): "quasar" = this algorithm with the default reserve of 1 slot, soft; "qchaware" = the same
+ * algorithm under its old name, default reserve 0 (the behaviour of Partes 71-77, so the old cases give the same
+ * results). The variables are read as quasarMode / quasarReserve / quasarReserveMode, with the old names
+ * qchAwareMode / qchAwareReserve / qchAwareReserveMode accepted when the new ones are absent; a value given in
+ * the case always wins over the default of the name.</p>
+ *
+ * <p>others.variables.quasarMode (old: qchAwareMode):</p>
  * <ul>
  * <li>"rr" (default): the core of the turn is the qABNE round-robin over all classical cores (non-adjacent cores keep
  * their ABNE rule, adjacent ones go away from the QChs); if it has no band, the non-adjacent cores are tried, then the
@@ -35,12 +43,12 @@ import util.IntersectionFreeSpectrum;
  * cores (G3) away from the QChs. In the 7-core metro test this concentrates the load in the 3 non-adjacent cores and
  * the classical crosstalk (XTO) grows, so it is not the default.</li>
  * </ul>
- * <p>Parte 77: others.variables.qchAwareReserve (slots, default 0) and qchAwareReserveMode ("soft" default, or
- * "hard") keep clear, in the adjacent cores, the slots where the next QChs of each link go (growth reserve).</p>
+ * <p>Parte 77: others.variables.quasarReserve (old: qchAwareReserve; slots, default 1 for "quasar" and 0 for
+ * "qchaware") and quasarReserveMode (old: qchAwareReserveMode; "soft" default, or "hard") keep clear, in the adjacent cores, the slots where the next QChs of each link go (growth reserve).</p>
  * <p>Without a QKD core all classical cores are non-adjacent (multi-core qABNE). The cost is O(cores x slots) per
  * call (prefix sums of the free slots and of the QCh slots).</p>
  */
-public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
+public class Quasar implements CoreAndSpectrumAssignmentAlgorithmInterface {
 
     private static final long serialVersionUID = 1L;
 
@@ -57,20 +65,36 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
     /** Classical cores in round-robin order (as qABNE) and the cores adjacent to the QKD core. */
     private int[] all = new int[0];
     private boolean[] adjacentToQkd = new boolean[0];
-    /** others.variables.qchAwareMode: "rr" (default), "rr1" (one core per call) or "groups". */
+    /** others.variables.quasarMode (old: qchAwareMode): "rr" (default), "rr1" (one core per call) or "groups". */
     private String mode = "rr";
     /**
-     * Parte 77: others.variables.qchAwareReserve = number of slots of the QKD core, after the QChs of each link of the
-     * route on their growth side (where the next QCh goes), that the adjacent cores also keep clear (default 0 = off,
-     * same behaviour as Parte 71). Modes "rr" and "rr1" only.
+     * Parte 77: others.variables.quasarReserve (old: qchAwareReserve) = number of slots of the QKD core, after the QChs of each link of the
+     * route on their growth side (where the next QCh goes), that the adjacent cores also keep clear (default: see
+     * {@link #defaultReserve}; 0 = off, same behaviour as Parte 71). Modes "rr" and "rr1" only.
      */
     private int reserve;
     /**
-     * Parte 77: others.variables.qchAwareReserveMode: "soft" (default) = the reserved slots are the last choice before
+     * Parte 77: others.variables.quasarReserveMode (old: qchAwareReserveMode): "soft" (default) = the reserved slots are the last choice before
      * a band overlapping active QChs, so no classical circuit is refused because of the reserve; "hard" = the adjacent
      * cores never use the reserved slots.
      */
     private boolean hardReserve;
+    /** Parte 78: reserve used when the case gives none: 1 for the name "quasar", 0 for the old name "qchaware". */
+    private final int defaultReserve;
+
+    /** QUASAR with its default reserve of 1 slot, soft (name "quasar"). */
+    public Quasar() {
+        this(1);
+    }
+
+    /**
+     * @param defaultReserve reserve used when the case does not set quasarReserve / qchAwareReserve (0 reproduces the
+     *        old "qchaware" of Partes 71-77)
+     */
+    public Quasar(int defaultReserve) {
+        this.defaultReserve = Math.max(0, defaultReserve);
+        this.reserve = this.defaultReserve;
+    }
 
     @Override
     public boolean assignCoreAndSpectrum(int numberOfSlots, Circuit circuit, ControlPlane cp) {
@@ -346,6 +370,12 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
         return null;
     }
 
+    /** Parte 78: the value of the new variable name, or of the old one when the new one is absent. */
+    private static String variable(java.util.Map<String, String> v, String name, String oldName) {
+        String x = v.get(name);
+        return x != null ? x : v.get(oldName);
+    }
+
     private void ensureLayout(Circuit circuit, ControlPlane cp) {
         if (ready) return;
         Link first = circuit.getRoute().getLink(0);
@@ -378,19 +408,22 @@ public class QChAware implements CoreAndSpectrumAssignmentAlgorithmInterface {
         for (Integer a : adjacent) if (a.intValue() <= maxId) adjacentToQkd[a.intValue()] = true;
         qchSide = 0;
         Mesh mesh = cp == null ? null : cp.getMesh();
+        reserve = defaultReserve;
+        hardReserve = false;
         if (mesh != null && mesh.getOthersConfig() != null && mesh.getOthersConfig().getVariables() != null) {
-            String m = mesh.getOthersConfig().getVariables().get("qchAwareMode");
+            java.util.Map<String, String> v = mesh.getOthersConfig().getVariables();
+            String m = variable(v, "quasarMode", "qchAwareMode");
             if (m != null && !m.trim().isEmpty()) mode = m.trim().toLowerCase();
-            // Parte 77: reserve of slots for the next QChs
-            String r = mesh.getOthersConfig().getVariables().get("qchAwareReserve");
+            // Parte 77: reserve of slots for the next QChs (Parte 78: new names, old names still accepted)
+            String r = variable(v, "quasarReserve", "qchAwareReserve");
             if (r != null && !r.trim().isEmpty()) {
                 try {
                     reserve = Math.max(0, (int) Math.round(Double.parseDouble(r.trim())));
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("others.variables.qchAwareReserve must be a number: " + r);
+                    throw new IllegalArgumentException("others.variables.quasarReserve must be a number: " + r);
                 }
             }
-            String rm = mesh.getOthersConfig().getVariables().get("qchAwareReserveMode");
+            String rm = variable(v, "quasarReserveMode", "qchAwareReserveMode");
             hardReserve = rm != null && "hard".equals(rm.trim().toLowerCase());
         }
         if (mesh instanceof QKDMesh && qkdCoreId >= 0) {

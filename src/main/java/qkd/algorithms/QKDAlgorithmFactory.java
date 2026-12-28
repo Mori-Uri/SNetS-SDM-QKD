@@ -20,7 +20,18 @@ public final class QKDAlgorithmFactory {
     public static final String CORE_SPECTRUM_QABNE = "qabne";
     /** First fit over the classical cores (lowest slot, then lowest core). */
     public static final String CORE_SPECTRUM_QFIRSTFIT = "qfirstfit";
-    /** Parte 71: QCh-aware assignment (non-adjacent cores first, then away from the active QChs). */
+    /** Parte 79: random fit over the classical cores (CS-RF of Ahmed et al., 2026), fixed seed. */
+    public static final String CORE_SPECTRUM_QRANDOMFIT = "qrandomfit";
+    /** Parte 79: first fit that keeps the cores adjacent to the QKD core off the QCh slots (baseline of QUASAR). */
+    public static final String CORE_SPECTRUM_QFIRSTFIT_ADJ = "qfirstfitadj";
+    /** Parte 79: random fit that keeps the cores adjacent to the QKD core off the QCh slots (baseline of QUASAR). */
+    public static final String CORE_SPECTRUM_QRANDOMFIT_ADJ = "qrandomfitadj";
+    /**
+     * Parte 78: QUASAR (QUAntum-aware Spatial And spectral Resource allocation), the former QCh-aware assignment, with
+     * its default growth reserve of 1 slot, soft.
+     */
+    public static final String CORE_SPECTRUM_QUASAR = "quasar";
+    /** Parte 71: old name of QUASAR; kept so old cases run unchanged (default reserve 0, as in Partes 71-77). */
     public static final String CORE_SPECTRUM_QCHAWARE = "qchaware";
     /** Classical RMSTA of Dibaj et al. (2024): K paths, min ending channel index. */
     public static final String INTEGRATED_QRMSTA = "qrmsta";
@@ -40,8 +51,20 @@ public final class QKDAlgorithmFactory {
         if (CORE_SPECTRUM_QFIRSTFIT.equalsIgnoreCase(n)) {
             return new QKDFirstFit();
         }
+        if (CORE_SPECTRUM_QRANDOMFIT.equalsIgnoreCase(n)) {
+            return new qkd.algorithms.coreSpectrumAssignment.QKDRandomFit();
+        }
+        if (CORE_SPECTRUM_QFIRSTFIT_ADJ.equalsIgnoreCase(n)) {
+            return new qkd.algorithms.coreSpectrumAssignment.QKDAdjacencyFit(false);
+        }
+        if (CORE_SPECTRUM_QRANDOMFIT_ADJ.equalsIgnoreCase(n)) {
+            return new qkd.algorithms.coreSpectrumAssignment.QKDAdjacencyFit(true);
+        }
+        if (CORE_SPECTRUM_QUASAR.equalsIgnoreCase(n)) {
+            return new qkd.algorithms.coreSpectrumAssignment.Quasar();
+        }
         if (CORE_SPECTRUM_QCHAWARE.equalsIgnoreCase(n)) {
-            return new qkd.algorithms.coreSpectrumAssignment.QChAware();
+            return new qkd.algorithms.coreSpectrumAssignment.Quasar(0);
         }
         return null;
     }
@@ -49,7 +72,9 @@ public final class QKDAlgorithmFactory {
     public static boolean isQkdCoreAndSpectrumAlgorithm(String name) {
         String n = name == null ? "" : name.trim();
         return CORE_SPECTRUM_QABNE.equalsIgnoreCase(n) || CORE_SPECTRUM_QFIRSTFIT.equalsIgnoreCase(n)
-                || CORE_SPECTRUM_QCHAWARE.equalsIgnoreCase(n);
+                || CORE_SPECTRUM_QRANDOMFIT.equalsIgnoreCase(n) || CORE_SPECTRUM_QFIRSTFIT_ADJ.equalsIgnoreCase(n)
+                || CORE_SPECTRUM_QRANDOMFIT_ADJ.equalsIgnoreCase(n)
+                || CORE_SPECTRUM_QUASAR.equalsIgnoreCase(n) || CORE_SPECTRUM_QCHAWARE.equalsIgnoreCase(n);
     }
 
     /** Returns the QKD-addon integrated RMLSA for this name, or null when the name is not a QKD one. */

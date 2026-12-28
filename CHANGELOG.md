@@ -5,6 +5,8 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [79](#parte-79) | Parte 79 — baselines First Fit e Random Fit para o QUASAR (qrandomfit, qfirstfitadj e qrandomfitadj; launcher 1.25.5) |
+| [78](#parte-78) | Parte 78 — QCh-Aware passa a se chamar QUASAR, com reserva flexível de 1 slot como padrão (launcher 1.25.4) |
 | [77](#parte-77) | Parte 77 — QCh-Aware com reserva de crescimento para os próximos QChs |
 | [76](#parte-76) | Parte 76 — falta de memória em redes grandes: simulações criadas sob demanda e liberadas ao terminar |
 | [75](#parte-75) | Parte 75 — launcher 1.25.3: oito topologias metropolitanas brasileiras com km pelas ruas |
@@ -61,6 +63,82 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
 
 ---
+
+<a id="parte-79"></a>
+## Parte 79 — baselines First Fit e Random Fit para o QUASAR (qrandomfit, qfirstfitadj e qrandomfitadj; launcher 1.25.5)
+
+Três algoritmos novos de alocação de núcleo e espectro do addon QKD, para comparar com o QUASAR no artigo. Eles
+seguem as políticas CS-FF e CS-RF usadas por Ahmed et al. (INFOCOM 2026). O `qfirstfit` existente não mudou.
+
+- `qrandomfit`: sorteia, entre os núcleos clássicos, um par (núcleo, faixa livre da rota) em que o circuito cabe e usa
+  os primeiros slots da faixa, como o RandomFit clássico do SNetS. Não considera os QChs.
+- `qfirstfitadj` e `qrandomfitadj`: First Fit e Random Fit com a restrição de adjacência de Ahmed et al. aplicada ao
+  QCh. Nos núcleos vizinhos ao núcleo QKD, o circuito clássico nunca usa um slot protegido em algum enlace da rota.
+  Os slots protegidos são os ocupados por QChs mais o slot onde entra o próximo QCh (o primeiro livre com
+  `qchSlotPolicy = firstfit`, o último com `lastfit`). O First Fit escolhe o menor slot inicial (empate: menor núcleo);
+  o Random Fit sorteia a posição inicial entre todas as posições possíveis.
+- Os sorteios usam um gerador com semente fixa: o mesmo caso dá sempre o mesmo resultado, e o save state guarda o
+  gerador.
+
+**Por que as versões adaptadas.** Num teste rápido na POTI (2 000 requisições por ponto), o `qfirstfit` bloqueou ~99 %
+e o `qrandomfit` ~30 % já a 250 E: o QCh entra no slot 1 do núcleo 1, o circuito clássico vai para o começo do espectro
+de um núcleo vizinho, o crosstalk zera a SKR e a sessão QKD é recusada. Com a restrição, esse bloqueio some. Num teste
+de 20 000 requisições na POTI (MMRDS, 1 replicação), o bloqueio a 2 500 / 3 000 / 3 500 E foi: qABNE 6,7 / 12,5 /
+18,9 %; `qrandomfitadj` 5,7 / 12,9 / 18,8 %; QUASAR 4,6 / 9,4 / 15,2 %. O `qfirstfitadj` não tem bloqueio por QKD, mas
+empilha os circuitos nos mesmos slots dos seis núcleos clássicos e bloqueia muito por QoTO (~35–40 % a partir de
+~3 000 E no teste de 2 000 requisições).
+
+**Conferência.** Duas execuções do `qrandomfit` e duas do `qrandomfitadj` deram CSVs idênticos (fora a energia).
+
+**Save states.** O JAR da Parte 78 entra em `COMPATIBLE_BUILDS`.
+
+**Casos novos:** `SBRC_27 (Experimentos 4 - Final 1)`, POTI e REMESSA: `qfirstfitadj_{mmrds,djk}_q10` e
+`qrandomfitadj_{mmrds,djk}_q10`. O visualizador foi ligado em todos os 20 casos do Experimento 4.
+
+**Arquivos:** `src/main/java/qkd/algorithms/coreSpectrumAssignment/QKDRandomFit.java` (novo),
+`src/main/java/qkd/algorithms/coreSpectrumAssignment/QKDAdjacencyFit.java` (novo),
+`src/main/java/qkd/algorithms/QKDAlgorithmFactory.java`, `src/main/java/simulator/SaveStateStore.java`,
+`launcher/src/launcher/LauncherServer.java`, `launcher/web/js/validate.js`, `launcher/web/js/qkdcase.js`,
+`launcher/web/js/sweep.js`, `launcher/snets-launcher.jar` e `simulations/SNetS-SDM-QKD.jar`.
+
+---
+
+
+<a id="parte-78"></a>
+## Parte 78 — QCh-Aware passa a se chamar QUASAR, com reserva flexível de 1 slot como padrão (launcher 1.25.4)
+
+O algoritmo de alocação de núcleo e espectro ciente dos canais quânticos (Partes 71 e 77) passa a se chamar
+**QUASAR** (*QUAntum-aware Spatial And spectral Resource allocation*), nome usado no artigo do SBRC.
+
+- `coreAndSpectrumAssignment = "quasar"`: o algoritmo com a versão principal do artigo, reserva de crescimento de
+  1 slot no modo flexível (`soft`) quando o caso não diz outra coisa.
+- `coreAndSpectrumAssignment = "qchaware"`: continua aceito como nome antigo do mesmo algoritmo, com reserva 0 por
+  padrão, para que os casos dos Experimentos 1 a 3 rodem e deem os mesmos resultados.
+- Variáveis em `others.variables`: `quasarMode`, `quasarReserve` e `quasarReserveMode`. Os nomes antigos
+  (`qchAwareMode`, `qchAwareReserve` e `qchAwareReserveMode`) continuam aceitos quando os novos não estão no caso. Um
+  valor dado no caso sempre vale mais que o padrão do nome.
+- A classe `QChAware.java` foi renomeada para `Quasar.java`; o comportamento não mudou.
+- Launcher 1.25.4: `quasar` entra na lista de algoritmos do addon QKD (validação, conversão de casos para QKD e
+  varredura de parâmetros).
+
+**Conferência.** Caso POTI do Experimento 3 reduzido (2 000 requisições, 24 pontos de carga), comparando o JAR novo com
+o da Parte 77: `qchaware` sem reserva, `quasar` contra `qchaware` com reserva flexível de 1 slot e `quasar` com
+`quasarReserve = 2` rígida contra `qchaware` com `qchAwareReserve = 2` rígida deram CSVs idênticos byte a byte (fora a
+energia consumida). Por reflexão: `quasar` cria o algoritmo com reserva 1 e `qchaware` com reserva 0.
+
+**Save states.** A build da Parte 77 não entra em `COMPATIBLE_BUILDS`, porque a classe do algoritmo mudou de nome:
+um caso interrompido com o JAR antigo recomeça do zero com o JAR novo.
+
+**Casos novos:** `SBRC_27 (Experimentos 4 - Final 1)`, com POTI e REMESSA, cada uma com clássico (ABNE sem QKD),
+qABNE e QUASAR, em MMRDS e DJK: 100 mil requisições, 10 replicações, carga de 250 a 6 000 E e visualizador desligado.
+
+**Arquivos:** `src/main/java/qkd/algorithms/coreSpectrumAssignment/Quasar.java` (antes `QChAware.java`),
+`src/main/java/qkd/algorithms/QKDAlgorithmFactory.java`, `launcher/src/launcher/LauncherServer.java`,
+`launcher/web/js/validate.js`, `launcher/web/js/qkdcase.js`, `launcher/web/js/sweep.js`,
+`launcher/snets-launcher.jar` e `simulations/SNetS-SDM-QKD.jar`.
+
+---
+
 
 <a id="parte-77"></a>
 ## Parte 77 — QCh-Aware com reserva de crescimento para os próximos QChs

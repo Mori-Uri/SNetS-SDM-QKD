@@ -179,7 +179,7 @@
     }
     if (isPlainObject(sim) && isPlainObject(net) && isPlainObject(net.qkd)) {
       const qkdOn = !!net.qkd.enabled;
-      const qkdCsa = ['qabne', 'qfirstfit', 'qchaware'];
+      const qkdCsa = ['qabne', 'qfirstfit', 'qrandomfit', 'qfirstfitadj', 'qrandomfitadj', 'quasar', 'qchaware'];
       if (qkdOn && sim.coreAndSpectrumAssignment && !qkdCsa.includes(String(sim.coreAndSpectrumAssignment).toLowerCase())) {
         add('err', 'simulation', `Com QKD habilitado a alocação de núcleo e espectro precisa ser um algoritmo do addon (${qkdCsa.join(', ')}); "${sim.coreAndSpectrumAssignment}" não é aceito.`);
       }

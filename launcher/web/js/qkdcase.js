@@ -162,7 +162,7 @@
     App.setValue('network', ['qkd', 'enabled'], false);
     const sim = st().model.simulation;
     let note = '';
-    if (isPlainObject(sim) && ['qabne', 'qfirstfit', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
+    if (isPlainObject(sim) && ['qabne', 'qfirstfit', 'qrandomfit', 'qfirstfitadj', 'qrandomfitadj', 'quasar', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
       let prev = null;
       try { prev = localStorage.getItem(csaKey()); } catch (e) { /* ignore */ }
       const target = prev || 'csbasdm';
@@ -218,9 +218,9 @@
         if (sim.qkdProtectedRequestProbability === undefined) sim.qkdProtectedRequestProbability = 0.0;
         if (sim.qkdExactRequestCount === undefined) sim.qkdExactRequestCount = true;
         if (sim.qkdWarmupFraction === undefined) sim.qkdWarmupFraction = 0.1;
-        if (!['qabne', 'qfirstfit', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
+        if (!['qabne', 'qfirstfit', 'qrandomfit', 'qfirstfitadj', 'qrandomfitadj', 'quasar', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
           try { localStorage.setItem(csaKey(), String(sim.coreAndSpectrumAssignment || '')); } catch (e) { /* ignore */ }
-          App.toast('coreAndSpectrumAssignment "' + sim.coreAndSpectrumAssignment + '" trocado por "qabne" (o modo QKD exige um algoritmo do addon: qabne, qfirstfit ou qchaware).', 'warn', 8000);
+          App.toast('coreAndSpectrumAssignment "' + sim.coreAndSpectrumAssignment + '" trocado por "qabne" (o modo QKD exige um algoritmo do addon: qabne, qfirstfit, qrandomfit, qfirstfitadj, qrandomfitadj ou quasar; qchaware é o nome antigo do quasar).', 'warn', 8000);
           sim.coreAndSpectrumAssignment = 'qabne';
         }
       }

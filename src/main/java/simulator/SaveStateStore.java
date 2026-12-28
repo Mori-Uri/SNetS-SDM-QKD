@@ -349,6 +349,7 @@ public final class SaveStateStore {
         "cc591d3a08311369a0f1efa99f0812e00eb872f6ab73cf3846dafe007861e056",
         "7ac261849eab92e176a9ac84dce916764a6015ebcb35c397dc5e5ba4d252b763", // Parte 76: JAR da Parte 73
         "ed3876dd41ebc533ccfd73d3467ef010b5d4f0c306339a3484f5050bdc22170e", // Parte 77: JAR da Parte 76
+        "f081dc87e30157e3f705b09954d0bf8c223359a5ca0d8322e3e46bb41cd06207", // Parte 79: JAR da Parte 78
     };
     private final java.util.Set<String> compatibleHashes = new java.util.HashSet<String>();
     private final long intervalNanos;
