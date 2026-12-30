@@ -13,6 +13,12 @@ import java.util.List;
 public class TrafficConfig {
 
     private List<RequestGeneratorConfig> requestGenerators;
+    /**
+     * Parte 81: record of the PoP bias applied by the launcher (Traffic tab) to the rates of the generators. The
+     * simulator does not use it (the rates already carry the bias); it is kept so that the block is not lost when the
+     * simulator writes the traffic file back at the end of a run. Absent = no PoP.
+     */
+    private PopConfig pop;
 
     public TrafficConfig() {
         requestGenerators = new ArrayList<RequestGeneratorConfig>();
@@ -24,6 +30,37 @@ public class TrafficConfig {
 
     public void setRequestGenerators(List<RequestGeneratorConfig> requestGenerators) {
         this.requestGenerators = requestGenerators;
+    }
+
+    public PopConfig getPop() {
+        return pop;
+    }
+
+    public void setPop(PopConfig pop) {
+        this.pop = pop;
+    }
+
+    /**
+     * Parte 81: PoP (point of presence) bias of the traffic. {@code share} is the fraction of the total load of the
+     * pairs that have a PoP node as source or destination; the other pairs share the rest equally; inside each pair
+     * the mix of bit rates is kept.
+     */
+    public static class PopConfig {
+        private Boolean enabled;
+        private Double share;
+        private List<String> nodes;
+
+        public boolean isEnabled() {
+            return enabled != null && enabled.booleanValue();
+        }
+
+        public Double getShare() {
+            return share;
+        }
+
+        public List<String> getNodes() {
+            return nodes;
+        }
     }
 
     public static class RequestGeneratorConfig {

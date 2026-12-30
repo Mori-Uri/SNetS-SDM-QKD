@@ -80,7 +80,8 @@
         kv('Nós envolvidos', fmtNum(sum.nodes.length)),
         kv('Carga inicial', fmtNum(sum.base, 1), 'Erlang'),
         kv('Incremento', fmtNum(sum.inc, 1), 'Erlang/ponto'),
-        kv('holdRate', sum.holdRates.length === 1 ? fmtNum(sum.holdRates[0]) : sum.holdRates.length ? 'vários' : '—')),
+        kv('holdRate', sum.holdRates.length === 1 ? fmtNum(sum.holdRates[0]) : sum.holdRates.length ? 'vários' : '—'),
+        popKv(model.traffic, sum)),
       el('h3', { style: { marginTop: '16px' } }, 'Carga por ponto (loadPoints = ' + points + ')'),
       el('div.table-wrap', el('table.grid.data',
         el('thead', el('tr', el('th', 'Ponto'), loads.map((_, i) => el('th.num', String(i))))),
@@ -99,6 +100,7 @@
     grid.appendChild(reusePanel());
     grid.appendChild(generatorPanel(sum, points));
     root.appendChild(grid);
+    root.appendChild(popPanel(sum)); // Parte 81
     if (App.qkdcase && App.qkdcase.isQkd()) root.appendChild(App.qkdcase.trafficPanel(sum));
 
     // ------------------------------------------------ preview
@@ -144,6 +146,137 @@
     ['Proporção (das taxas)', 'Peso relativo de cada taxa de bits na carga de cada par. Não é uma porcentagem: só a razão entre os números importa.', 'Ex.: proporções 5, 4, 3, 2, 1 → a taxa com peso 5 recebe 5/15 = 33 % das requisições.'],
     ['Pontos de carga, requisições e replicações', 'Definidos no arquivo simulation (aba Simulação): loadPoints = quantas cargas simular; requests = chegadas simuladas em cada replicação; replications = repetições com sementes diferentes, usadas para média e intervalo de confiança.'],
   ];
+
+  // ------------------------------------------------ Parte 81: PoP (ponto de presença)
+
+  /** Fraction of the load (point 0) of the pairs that have one of the nodes as source or destination. */
+  function popLoadShare(traffic, nodes) {
+    const gens = isPlainObject(traffic) && Array.isArray(traffic.requestGenerators) ? traffic.requestGenerators : [];
+    const set = new Set(nodes.map(String));
+    let tot = 0, pop = 0;
+    for (const g of gens) {
+      const l = (Number(g.arrivalRate) || 0) / (Number(g.holdRate) || 1);
+      tot += l;
+      if (set.has(String(g.source)) || set.has(String(g.destination))) pop += l;
+    }
+    return tot > 0 ? pop / tot : 0;
+  }
+
+  /**
+   * Redistributes the load among the pairs: the pairs with a PoP node (source or destination) get the fraction
+   * `share` of the load, the other pairs share the rest equally; inside each pair the mix of bit rates is kept, and
+   * so are the total load of point 0 and the increment per point. Disabled (or no PoP) = equal load for every pair.
+   * Returns a new traffic object with the block "pop" that records the choice.
+   */
+  function applyPop(traffic, nodes, share, enabled) {
+    const t = JSON.parse(JSON.stringify(traffic || {}));
+    const gens = Array.isArray(t.requestGenerators) ? t.requestGenerators : [];
+    const set = new Set(nodes.map(String));
+    const pairs = new Map();
+    let L0 = 0, I = 0;
+    for (const g of gens) {
+      const k = String(g.source) + '\u0000' + String(g.destination);
+      if (!pairs.has(k)) pairs.set(k, { pop: set.has(String(g.source)) || set.has(String(g.destination)), gens: [] });
+      pairs.get(k).gens.push(g);
+      const mu = Number(g.holdRate) || 1;
+      L0 += (Number(g.arrivalRate) || 0) / mu;
+      I += (Number(g.arrivalRateIncrease) || 0) / mu;
+    }
+    const list = [...pairs.values()];
+    const nPop = list.filter((p) => p.pop).length, nOther = list.length - nPop;
+    const on = enabled && nPop > 0 && nOther > 0;
+    for (const p of list) {
+      const w = on ? (p.pop ? share / nPop : (1 - share) / nOther) : 1 / list.length;
+      let lp = 0, li = 0;
+      for (const g of p.gens) {
+        const mu = Number(g.holdRate) || 1;
+        lp += (Number(g.arrivalRate) || 0) / mu;
+        li += (Number(g.arrivalRateIncrease) || 0) / mu;
+      }
+      for (const g of p.gens) {
+        const mu = Number(g.holdRate) || 1;
+        const fr = lp > 0 ? ((Number(g.arrivalRate) || 0) / mu) / lp : 1 / p.gens.length;
+        const fi = li > 0 ? ((Number(g.arrivalRateIncrease) || 0) / mu) / li : fr;
+        g.arrivalRate = L0 * w * fr * mu;
+        g.arrivalRateIncrease = I * w * fi * mu;
+      }
+    }
+    t.pop = { enabled: !!on, share: share, nodes: [...set] };
+    return t;
+  }
+
+  function popKv(traffic, sum) {
+    const p = isPlainObject(traffic) && isPlainObject(traffic.pop) ? traffic.pop : null;
+    if (!p || !p.enabled || !Array.isArray(p.nodes) || !p.nodes.length) return kv('PoP', 'não (tráfego uniforme)');
+    return kv('PoP', 'nós ' + p.nodes.join(', ') + ' · ' + fmtNum(100 * popLoadShare(traffic, p.nodes), 1) + ' % da carga');
+  }
+
+  function popPanel(sum) {
+    const model = App.state.model;
+    const tr = model.traffic;
+    const cur = isPlainObject(tr) && isPlainObject(tr.pop) ? tr.pop : {};
+    const trafficNodes = sum.nodes.slice().sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+    const st = {
+      enabled: !!cur.enabled,
+      share: Number.isFinite(Number(cur.share)) && cur.share !== undefined ? Number(cur.share) * 100 : 25,
+      nodes: new Set(Array.isArray(cur.nodes) ? cur.nodes.map(String) : []),
+    };
+    const body = el('div.form-grid');
+    const preview = el('div.small');
+    const applyBtn = el('button.btn.primary', { type: 'button' }, 'Aplicar ao tráfego');
+    const onBox = el('input', { type: 'checkbox', checked: st.enabled });
+    const shareInp = el('input.input.num', { type: 'text', value: String(st.share) });
+    const nodeBox = el('div.node-picks');
+    for (const n of trafficNodes) {
+      const cb = el('input', { type: 'checkbox', checked: st.nodes.has(n) });
+      cb.addEventListener('change', () => { if (cb.checked) st.nodes.add(n); else st.nodes.delete(n); update(); });
+      nodeBox.appendChild(el('label.check', cb, n));
+    }
+    onBox.addEventListener('change', () => { st.enabled = onBox.checked; update(); });
+    shareInp.addEventListener('input', () => { st.share = parseNumber(shareInp.value); update(); });
+    const nodesField = el('div.field.wide', el('div.flabel', 'Nós PoP (nós que geram tráfego neste caso)'), nodeBox,
+      el('div.help', 'Marque os nós que são pontos de presença (saída para o backbone), por exemplo o PoP da RNP na rede metropolitana.'));
+    const shareField = el('div.field', el('div.flabel', el('span', 'Taxa de utilização do PoP'), el('span.unit', '(% da carga)')), shareInp,
+      el('div.help', 'Fração da carga total nos pares que têm um nó PoP como origem ou destino (metade de cada sentido, como os pares). Referência: 25 % a 43 % do tráfego metropolitano sai pelo backbone (Bell Labs, 2013).'));
+    function valid() {
+      return !st.enabled || (st.nodes.size > 0 && st.share > 0 && st.share < 100);
+    }
+    function update() {
+      nodesField.style.display = st.enabled ? '' : 'none';
+      shareField.style.display = st.enabled ? '' : 'none';
+      applyBtn.disabled = !valid() || !sum.gens.length;
+      clear(preview);
+      if (!sum.gens.length) { preview.appendChild(el('span.fwarn', 'O caso não tem tráfego: gere um tráfego antes.')); return; }
+      if (!st.enabled) {
+        preview.appendChild(el('div.muted', 'Desmarcado: "Aplicar" deixa a carga igual em todos os pares (tráfego uniforme), mantendo a carga total e a mistura de taxas.'));
+        return;
+      }
+      if (!valid()) { preview.appendChild(el('span.fwarn', 'Marque ao menos um nó PoP e informe uma taxa entre 0 e 100 %.')); return; }
+      const nodes = [...st.nodes];
+      const uniform = (() => {
+        const n = trafficNodes.length, k = nodes.length;
+        const popPairs = n * (n - 1) - (n - k) * (n - k - 1);
+        return n > 1 ? popPairs / (n * (n - 1)) : 0;
+      })();
+      preview.append(
+        el('div', 'Com tráfego uniforme, os pares com PoP teriam ', el('b', fmtNum(100 * uniform, 1) + ' %'), ' da carga; com a taxa escolhida, ',
+          el('b', fmtNum(st.share, 1) + ' %'), ' (', fmtNum(uniform > 0 ? st.share / 100 / uniform : 0, 2), '× a carga de cada par com PoP).'),
+        el('div.muted', 'Hoje, no arquivo: ' + fmtNum(100 * popLoadShare(tr, nodes), 1) + ' % da carga nesses pares. A carga total e o incremento por ponto não mudam.'));
+    }
+    applyBtn.addEventListener('click', () => {
+      const t = applyPop(tr, [...st.nodes], st.share / 100, st.enabled);
+      App.setValue('traffic', [], t);
+      App.toast(st.enabled ? 'PoP aplicado: ' + fmtNum(st.share, 1) + ' % da carga nos pares com os nós ' + [...st.nodes].join(', ') + ' (não salvo).'
+        : 'Tráfego uniforme entre os pares aplicado (não salvo).', 'ok');
+      App.renderTab();
+    });
+    body.append(el('div.field.wide', el('label.check', onBox, ' Usar PoP na rede')), shareField, nodesField, preview, el('div', applyBtn));
+    update();
+    return el('section.panel',
+      el('h2', 'PoP (ponto de presença)'),
+      el('p.lead', 'Concentra parte do tráfego nos pares que envolvem os nós PoP. A distribuição é aplicada sobre o tráfego atual do caso; gerar um tráfego novo acima volta ao uniforme.'),
+      body);
+  }
 
   function kv(k, v, unit) {
     return el('div', el('div.k', k), el('div.v', v, unit ? el('small', ' ' + unit) : null));
@@ -271,5 +404,5 @@
         el('div', applyBtn)));
   }
 
-  App.traffic = { render, summarize, generate, glossary };
+  App.traffic = { render, summarize, generate, glossary, applyPop, popLoadShare };
 })(window.App);

@@ -5,6 +5,7 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [81](#parte-81) | Parte 81 — launcher 1.27.0: PoP (ponto de presença) na aba Tráfego |
 | [80](#parte-80) | Parte 80 — resultados compactados em .csv.gz (simulation.resultsGzip) e launcher 1.26.0 que lê os dois formatos |
 | [79](#parte-79) | Parte 79 — baselines First Fit e Random Fit para o QUASAR (qrandomfit, qfirstfitadj e qrandomfitadj; launcher 1.25.5) |
 | [78](#parte-78) | Parte 78 — QCh-Aware passa a se chamar QUASAR, com reserva flexível de 1 slot como padrão (launcher 1.25.4) |
@@ -64,6 +65,43 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
 
 ---
+
+<a id="parte-81"></a>
+## Parte 81 — launcher 1.27.0: PoP (ponto de presença) na aba Tráfego
+
+Painel novo "PoP (ponto de presença)" na aba Tráfego do launcher, para concentrar parte do tráfego nos pares que
+envolvem os nós de saída para o backbone (o PoP da RNP numa rede metropolitana).
+
+- Caixa "Usar PoP na rede". Marcada, pede a **taxa de utilização do PoP** (% da carga total nos pares que têm um nó PoP
+  como origem ou destino) e os **nós PoP** (entre os nós que geram tráfego no caso).
+- "Aplicar ao tráfego" redistribui as taxas de chegada: os pares com PoP recebem a fração escolhida, os outros pares
+  dividem o restante em partes iguais. Dentro de cada par a mistura de taxas de bit é mantida, assim como a carga
+  total do ponto 0 e o incremento por ponto. Desmarcada, "Aplicar" volta o tráfego ao uniforme.
+- O painel mostra quanto os pares com PoP teriam com tráfego uniforme (2/N com um PoP: 8,3 % na POTI e 3,6 % na
+  REMESSA) e quanto têm no arquivo. O resumo do tráfego atual ganhou a linha "PoP".
+- A escolha fica gravada no arquivo `traffic`, num bloco `"pop": {"enabled", "share", "nodes"}`. O simulador não usa
+  o bloco (as taxas já carregam o viés), mas agora o conhece (`TrafficConfig.PopConfig`) para não perdê-lo quando
+  regrava o `traffic` ao fim da execução.
+- Referência da taxa: de 25 % a 43 % do tráfego metropolitano sai pelo backbone (Bell Labs, 2013).
+
+**Conferência.** A redistribuição do launcher (JavaScript) e a do script que gerou os casos (Python) dão as mesmas
+taxas (diferença relativa < 1e-13); aplicar e depois desmarcar devolve o tráfego original; o bloco `pop` continua no
+`traffic` depois de uma execução.
+
+**Save states.** O JAR da Parte 80 entra em `COMPATIBLE_BUILDS`.
+
+**Casos novos:** `SBRC_27 (Experimentos 5 - PoP)`: os 20 casos do Experimento 4 (clássico, qABNE, qfirstfitadj,
+qrandomfitadj e QUASAR, MMRDS e DJK, POTI e REMESSA) com PoP de 25 % e de 43 % (nó 1 da POTI, nó 2 da REMESSA),
+40 casos. Mesmas configurações do Experimento 4 (100 mil requisições, 10 replicações, visualizador), resultados em
+`.csv.gz` e janela de carga menor: POTI de 1 000 a 3 750 E (12 pontos) e REMESSA de 3 500 a 6 500 E (13 pontos),
+escolhidas pelo Experimento 4 e por um teste curto com PoP.
+
+**Arquivos:** `src/main/java/simulationControl/parsers/TrafficConfig.java`, `src/main/java/simulator/SaveStateStore.java`,
+`launcher/web/js/traffic.js`, `launcher/src/launcher/LauncherServer.java`, `launcher/snets-launcher.jar` e
+`simulations/SNetS-SDM-QKD.jar`.
+
+---
+
 
 <a id="parte-80"></a>
 ## Parte 80 — resultados compactados em .csv.gz (simulation.resultsGzip) e launcher 1.26.0 que lê os dois formatos
