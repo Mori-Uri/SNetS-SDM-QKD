@@ -286,7 +286,7 @@ public final class SaveStateStore {
                 boolean written = false;
                 if (res != null) {
                     for (File f : res) {
-                        if (f.isFile() && f.getName().endsWith("_BlockingProbability.csv") && f.lastModified() >= startedAt - 2000L) written = true;
+                        if (f.isFile() && (f.getName().endsWith("_BlockingProbability.csv") || f.getName().endsWith("_BlockingProbability.csv.gz")) && f.lastModified() >= startedAt - 2000L) written = true; // Parte 80: .csv.gz
                     }
                 }
                 if (written) self.finishCase();
@@ -350,6 +350,7 @@ public final class SaveStateStore {
         "7ac261849eab92e176a9ac84dce916764a6015ebcb35c397dc5e5ba4d252b763", // Parte 76: JAR da Parte 73
         "ed3876dd41ebc533ccfd73d3467ef010b5d4f0c306339a3484f5050bdc22170e", // Parte 77: JAR da Parte 76
         "f081dc87e30157e3f705b09954d0bf8c223359a5ca0d8322e3e46bb41cd06207", // Parte 79: JAR da Parte 78
+        "5bd9bc2f69dd4e0fa1ff58340412291fbef4b9d0f792d1931fe1f6883b9bccd2", // Parte 80: JAR da Parte 79
     };
     private final java.util.Set<String> compatibleHashes = new java.util.HashSet<String>();
     private final long intervalNanos;
@@ -377,7 +378,7 @@ public final class SaveStateStore {
             java.util.Arrays.sort(files);
             for (File f : files) {
                 final String n = f.getName().toLowerCase();
-                if (f.isFile() && !n.endsWith(".csv") && !n.endsWith(".txt")) st.inputFiles.put(f.getName(), f.lastModified());
+                if (f.isFile() && !n.endsWith(".csv") && !n.endsWith(".csv.gz") && !n.endsWith(".txt")) st.inputFiles.put(f.getName(), f.lastModified()); // Parte 80: .csv.gz
             }
         }
         return st;

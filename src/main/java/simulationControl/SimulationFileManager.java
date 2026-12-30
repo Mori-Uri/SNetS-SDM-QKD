@@ -8,6 +8,11 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.util.zip.GZIPOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -278,6 +283,7 @@ public class SimulationFileManager {
      * @param sr the sr.
      */
     private void saveResult(String path, SimulationRequest sr) throws IOException {
+        gzipResults = sr.getSimulationConfig().isResultsGzip(); // Parte 80
         if(sr.getSimulationConfig().getActiveMetrics().BlockingProbability){
             saveResult(path, SimulationRequest.Result.FILE_BLOCKING_PROBABILITY,sr.getResult().blockingProbability);
         }
@@ -374,7 +380,43 @@ public class SimulationFileManager {
         String aux[] = path.split(Pattern.quote(separador));
         String nomePasta = aux[aux.length - 1];
         String p = path + separador + nomePasta +"_"+ metric;
-        saveFile(p, resultCsv);
+        if (resultCsv == null) return;
+        if (gzipResults) {
+            saveGzip(p + ".gz", resultCsv);
+            new File(p).delete(); // Parte 80: the plain .csv of an earlier run of the case would be stale
+        } else {
+            saveFile(p, resultCsv);
+            new File(p + ".gz").delete(); // Parte 80: the .csv.gz of an earlier run of the case would be stale
+        }
+    }
+
+    /** Parte 80: result CSVs written as .csv.gz (simulation.resultsGzip = true) or plain .csv (default). */
+    private boolean gzipResults;
+
+    /**
+     * Parte 80: writes a result CSV gzip-compressed. The bytes inside are the ones the plain .csv would have (the
+     * spooled CSVs of Parte 73 are copied as they are; the others in the default charset, as FileWriter did).
+     */
+    private void saveGzip(String path, String value) throws IOException {
+        File target = new File(path);
+        File tmp = new File(path + ".tmp");
+        try (OutputStream out = new GZIPOutputStream(new java.io.BufferedOutputStream(
+                new java.io.FileOutputStream(tmp), 1 << 16), 1 << 16)) {
+            if (CsvSpool.isSpooled(value)) {
+                File src = CsvSpool.fileOf(value);
+                try (InputStream in = new java.io.BufferedInputStream(new java.io.FileInputStream(src), 1 << 16)) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                src.delete();
+            } else {
+                Writer w = new OutputStreamWriter(out, java.nio.charset.Charset.defaultCharset());
+                w.write(value);
+                w.flush();
+            }
+        }
+        Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 
     /**

@@ -142,7 +142,7 @@ final class Workspace {
             File[] files = dir.listFiles();
             if (files != null) {
                 for (File f : files) {
-                    if (f.isFile() && f.getName().toLowerCase().endsWith(".csv")) {
+                    if (f.isFile() && isResultCsvName(f.getName())) { // Parte 80: .csv or .csv.gz
                         csv++;
                         last = Math.max(last, f.lastModified());
                     }
@@ -176,7 +176,7 @@ final class Workspace {
                 if (files != null) {
                     for (File f : files) {
                         String nm = f.getName().toLowerCase();
-                        if (f.isFile() && !nm.endsWith(".csv") && !nm.endsWith(".txt")) {
+                        if (f.isFile() && !nm.endsWith(".csv") && !nm.endsWith(".csv.gz") && !nm.endsWith(".txt")) {
                             mt.put(f.getName(), f.lastModified());
                         }
                     }
@@ -277,6 +277,9 @@ final class Workspace {
 
         List<Object> csv = new ArrayList<Object>();
         List<Object> other = new ArrayList<Object>();
+        // Parte 80: a result saved as <case>_<Metric>.csv.gz is listed as <case>_<Metric>.csv (the pages ask for that
+        // name and readCsv opens the compressed file); when both exist, the newer one is listed.
+        Map<String, Map<String, Object>> csvByName = new LinkedHashMap<String, Map<String, Object>>();
         File[] list = dir.listFiles();
         if (list != null) {
             Arrays.sort(list);
@@ -288,13 +291,20 @@ final class Workspace {
                 info.put("name", f.getName());
                 info.put("size", f.length());
                 info.put("mtime", f.lastModified());
-                if (f.getName().toLowerCase().endsWith(".csv")) {
-                    csv.add(info);
+                if (isResultCsvName(f.getName())) {
+                    String shown = csvShownName(f.getName());
+                    info.put("name", shown);
+                    if (f.getName().toLowerCase().endsWith(".gz")) info.put("gz", Boolean.TRUE);
+                    Map<String, Object> prev = csvByName.get(shown.toLowerCase());
+                    if (prev == null || ((Long) prev.get("mtime")).longValue() < f.lastModified()) {
+                        csvByName.put(shown.toLowerCase(), info);
+                    }
                 } else if (!isCaseConfigName(f.getName()) && !ROUTES_FILE.equals(f.getName())) {
                     other.add(info);
                 }
             }
         }
+        csv.addAll(csvByName.values());
         out.put("csv", csv);
         out.put("otherFiles", other);
         return out;
@@ -368,11 +378,46 @@ final class Workspace {
         if (name == null || !name.toLowerCase().endsWith(".csv") || name.contains("/") || name.contains("\\")) {
             throw new IllegalArgumentException("Arquivo CSV inválido: " + name);
         }
-        File f = new File(resolve(rel), name);
-        if (!f.isFile()) {
+        File f = newerResult(new File(resolve(rel), name));
+        if (f == null) {
             throw new IllegalArgumentException("CSV não encontrado: " + name);
         }
-        return readText(f);
+        return readResultText(f);
+    }
+
+    /** Parte 80: result CSVs are &lt;case&gt;_&lt;Metric&gt;.csv or, since simulator Parte 80, .csv.gz. */
+    static boolean isResultCsvName(String name) {
+        String n = name == null ? "" : name.toLowerCase();
+        return n.endsWith(".csv") || n.endsWith(".csv.gz");
+    }
+
+    /** Parte 80: the name a result file is shown with (x.csv.gz shows as x.csv). */
+    static String csvShownName(String name) {
+        return name.toLowerCase().endsWith(".csv.gz") ? name.substring(0, name.length() - 3) : name;
+    }
+
+    /** Parte 80: for x.csv, the newer of x.csv and x.csv.gz that exists, or null. */
+    static File newerResult(File csv) {
+        File gz = new File(csv.getPath() + ".gz");
+        boolean a = csv.isFile(), b = gz.isFile();
+        if (a && b) return gz.lastModified() >= csv.lastModified() ? gz : csv;
+        return a ? csv : (b ? gz : null);
+    }
+
+    /** Parte 80: reads a result as text, decompressing it when it is a .gz. */
+    static String readResultText(File f) throws IOException {
+        if (!f.getName().toLowerCase().endsWith(".gz")) return readText(f);
+        try (InputStream in = new java.util.zip.GZIPInputStream(Files.newInputStream(f.toPath()), 1 << 16)) {
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            String s = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            if (s.startsWith("\uFEFF")) {
+                s = s.substring(1);
+            }
+            return s;
+        }
     }
 
     /** Reads a text result file (csv/txt/json/md) anywhere under the simulations folder. */
@@ -382,13 +427,21 @@ final class Workspace {
             throw new IllegalArgumentException("Apenas arquivos .csv, .txt, .json ou .md podem ser lidos: " + rel);
         }
         File f = resolve(rel);
+        if (lower.endsWith(".csv")) {
+            File r = newerResult(f); // Parte 80: the result may be saved as .csv.gz
+            if (r != null) f = r;
+        }
         if (!f.isFile()) {
             throw new IllegalArgumentException("Arquivo não encontrado: " + rel);
         }
         if (f.length() > 16L * 1024 * 1024) {
             throw new IllegalArgumentException("Arquivo grande demais para a interface: " + rel);
         }
-        return readText(f);
+        String text = readResultText(f);
+        if (text.length() > 64L * 1024 * 1024) {
+            throw new IllegalArgumentException("Arquivo grande demais para a interface: " + rel);
+        }
+        return text;
     }
 
     /**

@@ -5,6 +5,7 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 
 | Parte | Resumo |
 |---|---|
+| [80](#parte-80) | Parte 80 — resultados compactados em .csv.gz (simulation.resultsGzip) e launcher 1.26.0 que lê os dois formatos |
 | [79](#parte-79) | Parte 79 — baselines First Fit e Random Fit para o QUASAR (qrandomfit, qfirstfitadj e qrandomfitadj; launcher 1.25.5) |
 | [78](#parte-78) | Parte 78 — QCh-Aware passa a se chamar QUASAR, com reserva flexível de 1 slot como padrão (launcher 1.25.4) |
 | [77](#parte-77) | Parte 77 — QCh-Aware com reserva de crescimento para os próximos QChs |
@@ -63,6 +64,44 @@ corresponde a uma etapa de desenvolvimento da dissertação. Mudanças novas ent
 | [18–20](#parte-18-20) | Entrega QKD - Partes 18, 19 e 20 |
 
 ---
+
+<a id="parte-80"></a>
+## Parte 80 — resultados compactados em .csv.gz (simulation.resultsGzip) e launcher 1.26.0 que lê os dois formatos
+
+Os casos do SBRC passaram de 500 MB a 1 GB cada, quase tudo nos CSVs por slot (SlotBlocking, SlotUtilization e
+QKDChannelSlotBlocking: uma linha por enlace, núcleo, ponto de carga e replicação, com 320 colunas). Agora os resultados
+podem ser gravados compactados, sem perder nada.
+
+- `simulation.resultsGzip = true`: cada resultado é gravado como `<caso>_<Métrica>.csv.gz`. Descompactado, o arquivo é
+  idêntico byte a byte ao `.csv` que seria gravado sem a opção.
+- Ausente ou `false`: `.csv` como antes. Ficou desligado por padrão para não quebrar as ferramentas que leem os CSVs
+  sozinhas (escada, referência do artigo-base, verificações).
+- Ao gravar um formato, o simulador apaga o arquivo do outro formato com o mesmo nome, que seria de uma execução antiga
+  do caso.
+- Os save states reconhecem o `_BlockingProbability.csv.gz` como resultado gravado (para apagar a pasta `savestate`
+  ao terminar) e não tratam os `.csv.gz` como arquivos de entrada do caso.
+- Medido num caso do Experimento 3 (REMESSA, qABNE): SlotBlocking 249 → 29 MB, QKDChannelSlotBlocking 196 → 25 MB,
+  SlotUtilization 232 → 67 MB, BlockingProbability 39 → 3 MB; o caso inteiro fica de 5 a 7 vezes menor.
+
+**Launcher 1.26.0.** Lista e abre os `.csv.gz` (figuras, resultados e contagem de CSVs) com o mesmo nome do `.csv`;
+quando os dois existem, usa o mais novo. Opção "Resultados compactados (.csv.gz)" no grupo Execução da aba Simulação,
+ligada automaticamente nos casos QKD novos. No Python, `pandas.read_csv("x.csv.gz")` lê direto; para o Excel é preciso
+descompactar antes (7-Zip ou WinRAR).
+
+**Conferência.** Caso POTI reduzido (600 requisições, 6 cargas): os 18 resultados descompactados são idênticos byte a
+byte aos `.csv` do mesmo caso sem a opção (fora a energia consumida), e o JAR novo sem a opção dá os mesmos CSVs que o
+da Parte 79. O launcher abre o `.csv.gz` e devolve o mesmo texto do `.csv`.
+
+**Save states.** O JAR da Parte 79 entra em `COMPATIBLE_BUILDS`.
+
+**Arquivos:** `src/main/java/simulationControl/SimulationFileManager.java`,
+`src/main/java/simulationControl/parsers/SimulationConfig.java`, `src/main/java/simulationControl/CsvSpool.java`,
+`src/main/java/simulator/SaveStateStore.java`, `launcher/src/launcher/Workspace.java`,
+`launcher/src/launcher/LauncherServer.java`, `launcher/web/js/schema.js`, `launcher/web/js/qkdcase.js`,
+`launcher/snets-launcher.jar` e `simulations/SNetS-SDM-QKD.jar`.
+
+---
+
 
 <a id="parte-79"></a>
 ## Parte 79 — baselines First Fit e Random Fit para o QUASAR (qrandomfit, qfirstfitadj e qrandomfitadj; launcher 1.25.5)

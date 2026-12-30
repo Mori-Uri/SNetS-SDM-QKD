@@ -55,6 +55,11 @@ public final class CsvSpool {
         return value != null && value.startsWith(MARKER);
     }
 
+    /** Parte 80: the temporary file of a marker (for SimulationFileManager to compress it). */
+    public static File fileOf(String value) {
+        return new File(value.substring(MARKER.length()));
+    }
+
     /** Moves the temporary file of a marker to {@code target} (copy and delete when the move is not possible). */
     public static void moveTo(String value, File target) throws IOException {
         File src = new File(value.substring(MARKER.length()));

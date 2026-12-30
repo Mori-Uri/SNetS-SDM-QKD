@@ -17,7 +17,7 @@
     file: 'simulation',
     exclude: ['activeMetrics'], // edited in the "Métricas" tab
     groups: [
-      { title: 'Execução', keys: ['requests', 'loadPoints', 'replications', 'threads', 'trafficRandomSeed'] },
+      { title: 'Execução', keys: ['requests', 'loadPoints', 'replications', 'threads', 'trafficRandomSeed', 'resultsGzip'] },
       {
         title: 'Algoritmos (GPRMCSA)',
         desc: 'As opções vêm das constantes do código-fonte do simulador (GPRMCSA.java e fábricas de algoritmos QKD).',
@@ -67,6 +67,7 @@
       'saveState.enabled': { label: 'Gravar e retomar save states', default: true, help: 'Desligado: cancelar ou uma queda de energia perdem a execução inteira.' },
       'saveState.keepAfterFinish': { label: 'Manter a pasta savestate depois que o caso termina', default: false, help: 'Normalmente ela é apagada quando os resultados são gravados.' },
       'saveState.intervalMinutes': { label: 'Intervalo entre gravações', unit: 'min', default: 10, help: 'Cada gravação serializa a simulação inteira (rede, circuitos, eventos pendentes); em redes grandes leva de frações de segundo a poucos segundos. É o máximo que se perde numa queda de energia.' },
+      resultsGzip: { label: 'Resultados compactados (.csv.gz)', default: false, help: 'Parte 80: grava os CSVs de resultado compactados (<caso>_<Métrica>.csv.gz), com o mesmo conteúdo, de 4 a 9 vezes menores. O launcher e o Python (pandas.read_csv) leem direto; para abrir no Excel, descompacte antes (7-Zip ou WinRAR). Casos QKD novos já vêm com esta opção ligada.' },
       qkdExactRequestCount: { label: 'Número exato de requisições', default: false, help: 'Processa exatamente "requests" chegadas por replicação. Sem isso o SNetS processa requests + (nº de geradores) chegadas, pois cada gerador já tem uma chegada agendada quando a geração para.' },
     },
   };

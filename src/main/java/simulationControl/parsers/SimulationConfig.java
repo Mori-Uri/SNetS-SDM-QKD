@@ -109,6 +109,11 @@ public class SimulationConfig {
      * original SNetS behaviour.
      */
     private Boolean qkdExactRequestCount;
+    /**
+     * Parte 80: true = result CSVs written gzip-compressed as &lt;case&gt;_&lt;Metric&gt;.csv.gz, with the same content as
+     * the .csv. null/false = plain .csv files, as before (the tools that read the CSVs themselves keep working).
+     */
+    private Boolean resultsGzip;
 
     public SimulationConfig() {
         activeMetrics = new Metrics();
@@ -506,6 +511,15 @@ public class SimulationConfig {
 
     public void setQkdExactRequestCount(Boolean qkdExactRequestCount) {
         this.qkdExactRequestCount = qkdExactRequestCount;
+    }
+
+    /** Parte 80: true = result CSVs saved as .csv.gz; absent or false = plain .csv. */
+    public boolean isResultsGzip() {
+        return resultsGzip != null && resultsGzip.booleanValue();
+    }
+
+    public void setResultsGzip(Boolean resultsGzip) {
+        this.resultsGzip = resultsGzip;
     }
 
 }

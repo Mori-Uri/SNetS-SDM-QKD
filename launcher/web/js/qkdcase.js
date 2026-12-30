@@ -218,6 +218,7 @@
         if (sim.qkdProtectedRequestProbability === undefined) sim.qkdProtectedRequestProbability = 0.0;
         if (sim.qkdExactRequestCount === undefined) sim.qkdExactRequestCount = true;
         if (sim.qkdWarmupFraction === undefined) sim.qkdWarmupFraction = 0.1;
+        if (sim.resultsGzip === undefined) sim.resultsGzip = true; // Parte 80
         if (!['qabne', 'qfirstfit', 'qrandomfit', 'qfirstfitadj', 'qrandomfitadj', 'quasar', 'qchaware'].includes(String(sim.coreAndSpectrumAssignment || '').toLowerCase())) {
           try { localStorage.setItem(csaKey(), String(sim.coreAndSpectrumAssignment || '')); } catch (e) { /* ignore */ }
           App.toast('coreAndSpectrumAssignment "' + sim.coreAndSpectrumAssignment + '" trocado por "qabne" (o modo QKD exige um algoritmo do addon: qabne, qfirstfit, qrandomfit, qfirstfitadj, qrandomfitadj ou quasar; qchaware é o nome antigo do quasar).', 'warn', 8000);
